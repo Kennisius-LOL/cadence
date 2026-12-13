@@ -14,7 +14,12 @@ import {
 import { initSheets } from './ui/sheets.js';
 import { animateViewEnter, closeOverlay, getTabDirection, openOverlay } from './ui/motion.js';
 
-const vault = createVault();
+let corruptRecovery = false;
+const vault = createVault(undefined, {
+  onCorrupt: () => {
+    corruptRecovery = true;
+  }
+});
 const ui = {
   activeTab: 'radar',
   activeCatFilter: 'all',
@@ -321,4 +326,7 @@ el('toast-undo').addEventListener('click', () => {
 el('toast-close').addEventListener('click', hideToast);
 
 switchTab('radar');
+if (corruptRecovery) {
+  showToast('Vault data was corrupted; raw backup saved in storage.', null, 'Undo', 0);
+}
 runUpdateCheck(false);

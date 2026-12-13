@@ -14,6 +14,10 @@ import { getStaggerIndex } from './motion.js';
 
 export const el = (id) => document.getElementById(id);
 const MID = '\u2009·\u2009';
+const CATEGORY_GROUPS = {
+  license_bill: ['license', 'bill'],
+  ops: ['maintenance', 'admin']
+};
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -127,7 +131,10 @@ export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
       if (ui.activeTab === 'schedule' && ui.activeStatusFilter !== 'all' && item.status !== ui.activeStatusFilter) {
         return false;
       }
-      if (ui.activeCatFilter !== 'all' && item.category !== ui.activeCatFilter) return false;
+      if (ui.activeCatFilter !== 'all') {
+        const group = CATEGORY_GROUPS[ui.activeCatFilter];
+        if (group ? !group.includes(item.category) : item.category !== ui.activeCatFilter) return false;
+      }
       if (query) {
         const hay = `${item.title} ${item.category} ${item.currency} ${item.billingType}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -247,13 +254,13 @@ export function renderProfile(state, ui) {
       icon: '<rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 3H8"></path>'
     },
     {
-      id: 'license',
+      id: 'license_bill',
       label: 'License & Bill Burn',
       val: `${formatMoney(stats.licenseBillMonthlyMinor * mult, base)} ${suffix}${MID}${stats.licenseBillPct}%`,
       icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>'
     },
     {
-      id: 'maintenance',
+      id: 'ops',
       label: 'Maintenance & Admin',
       val: `${formatMoney(stats.opsMonthlyMinor * mult, base)} ${suffix}${MID}${stats.opsPct}%`,
       icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline>'

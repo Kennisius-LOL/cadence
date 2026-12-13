@@ -1,12 +1,13 @@
 import { addDays, getTodayIso, isValidIsoDate, rollForward } from './recurrence.js';
 
-export const STORAGE_KEY = 'cadence_state_v1';
-export const SCHEMA_VERSION = '1.0.0';
+const STORAGE_KEY = 'cadence_state_v1';
+const SCHEMA_VERSION = '1.0.0';
+const MAX_LOGS = 500;
 
-export const VALID_CATEGORIES = ['subscription', 'bill', 'license', 'maintenance', 'admin'];
-export const VALID_BILLING_TYPES = ['auto_debit', 'manual_pay', 'free_trial'];
-export const VALID_STATUSES = ['active', 'paused', 'archived'];
-export const VALID_UNITS = ['days', 'weeks', 'months', 'years'];
+const VALID_CATEGORIES = ['subscription', 'bill', 'license', 'maintenance', 'admin'];
+const VALID_BILLING_TYPES = ['auto_debit', 'manual_pay', 'free_trial'];
+const VALID_STATUSES = ['active', 'paused', 'archived'];
+const VALID_UNITS = ['days', 'weeks', 'months', 'years'];
 
 export function createSeedState(todayIso = getTodayIso()) {
   const trialDue = addDays(todayIso, 2);
@@ -238,17 +239,26 @@ export function validateState(raw) {
   if (!Array.isArray(raw.logs)) {
     throw new Error('logs must be an array.');
   }
+  const items = raw.items.map((item, idx) => validateItem(item, idx, settings.staticFxRates));
+  const seenIds = new Set();
+  for (const item of items) {
+    if (seenIds.has(item.id)) {
+      throw new Error(`Duplicate item id: "${item.id}".`);
+    }
+    seenIds.add(item.id);
+  }
   return {
     schemaVersion: SCHEMA_VERSION,
     settings,
-    items: raw.items.map((item, idx) => validateItem(item, idx, settings.staticFxRates)),
+    items,
     logs: raw.logs.map((log, idx) => validateLog(log, idx))
   };
 }
 
-export function loadState(storage = globalThis.localStorage) {
+export function loadState(storage = globalThis.localStorage, onCorrupt = null) {
+  let raw = null;
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    raw = storage.getItem(STORAGE_KEY);
     if (!raw) {
       const seed = createSeedState();
       saveState(seed, storage);
@@ -256,6 +266,14 @@ export function loadState(storage = globalThis.localStorage) {
     }
     return validateState(JSON.parse(raw));
   } catch (err) {
+    if (raw) {
+      try {
+        storage.setItem(`${STORAGE_KEY}_corrupt_backup`, raw);
+      } catch {
+        // Storage quota/unavailable; continue with seed fallback.
+      }
+      onCorrupt?.(err);
+    }
     console.error('Failed to load CADENCE state, falling back to seed:', err);
     return createSeedState();
   }
@@ -328,7 +346,7 @@ export function completeItem(state, id, todayIso = getTodayIso(), actualPaidMino
   const nextState = {
     ...state,
     items: state.items.map((i) => (i.id === id ? { ...i, nextDueDate: newDueDate } : i)),
-    logs: [log, ...state.logs]
+    logs: [log, ...state.logs].slice(0, MAX_LOGS)
   };
   return { state: nextState, log };
 }
@@ -340,19 +358,26 @@ export function undoLog(state, logId) {
   return {
     ...state,
     items: state.items.map((i) =>
-      i.id === log.itemId ? { ...i, nextDueDate: log.previousDueDate } : i
+      i.id === log.itemId && i.nextDueDate === log.newDueDate
+        ? { ...i, nextDueDate: log.previousDueDate }
+        : i
     ),
     logs: state.logs.filter((l) => l.logId !== logId)
   };
 }
 
-export function createVault(storage = globalThis.localStorage) {
-  let state = loadState(storage);
+export function createVault(storage = globalThis.localStorage, { onCorrupt } = {}) {
+  let state = loadState(storage, onCorrupt);
   let lastUndo = null;
   let undoSeq = 0;
 
-  function commit(nextState, undoAction = null) {
-    state = saveState(nextState, storage);
+  function commit(nextState, undoAction = null, { validate = false } = {}) {
+    if (validate) {
+      state = saveState(nextState, storage);
+    } else {
+      state = nextState;
+      storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
     undoSeq += 1;
     const token = undoAction ? undoSeq : null;
     lastUndo = undoAction ? { token, apply: undoAction } : null;
@@ -363,7 +388,7 @@ export function createVault(storage = globalThis.localStorage) {
     getState: () => state,
 
     upsertItem(itemInput) {
-      commit(upsertItem(state, itemInput));
+      commit(upsertItem(state, itemInput), null, { validate: true });
       return state;
     },
 
@@ -406,7 +431,7 @@ export function createVault(storage = globalThis.localStorage) {
     },
 
     updateSettings(partialSettings) {
-      commit({ ...state, settings: { ...state.settings, ...partialSettings } });
+      commit({ ...state, settings: { ...state.settings, ...partialSettings } }, null, { validate: true });
       return state;
     },
 
@@ -417,7 +442,7 @@ export function createVault(storage = globalThis.localStorage) {
 
     importSnapshot(raw) {
       const parsed = validateState(raw);
-      commit(parsed);
+      commit(parsed, null, { validate: true });
       return state;
     },
 

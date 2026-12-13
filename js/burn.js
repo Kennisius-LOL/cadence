@@ -1,4 +1,4 @@
-import { dateDiffDays, parseIsoDate } from './recurrence.js';
+import { dateDiffDays, daysInMonth, formatIsoDate, parseIsoDate, rollForward } from './recurrence.js';
 
 const ZERO_DECIMAL_CURRENCIES = new Set(['IDR', 'JPY', 'KRW', 'VND']);
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -61,12 +61,6 @@ export function computeMonthlyEquivalentMinor(item, settings) {
   return Math.round(baseMinor * getMonthlyFactor(item.recurrence));
 }
 
-export function isInDangerZone(item, todayIso) {
-  if (item.status !== 'active') return false;
-  const deltaDays = dateDiffDays(todayIso, item.nextDueDate);
-  return deltaDays <= item.leadTimeDays || item.billingType === 'free_trial';
-}
-
 export function evaluateItem(item, settings, todayIso = null) {
   const baseMinor = toBaseMinor(
     item.costMinor,
@@ -83,7 +77,8 @@ export function evaluateItem(item, settings, todayIso = null) {
 }
 
 export function computeTelemetry(state, todayIso) {
-  const currentMonthPrefix = todayIso.slice(0, 7);
+  const { year, month } = parseIsoDate(todayIso);
+  const monthEndIso = formatIsoDate(year, month, daysInMonth(year, month));
   let monthlyBurnMinor = 0;
   let remainingMonthMinor = 0;
   let remainingMonthCount = 0;
@@ -97,9 +92,24 @@ export function computeTelemetry(state, todayIso) {
     const { baseMinor, monthlyEqMinor, deltaDays, inDangerZone } = evaluateItem(item, state.settings, todayIso);
     monthlyBurnMinor += monthlyEqMinor;
 
-    if (item.nextDueDate.slice(0, 7) === currentMonthPrefix) {
+    let cursor = item.nextDueDate;
+    let counted = 0;
+    while (cursor <= monthEndIso && counted < 31) {
       remainingMonthMinor += baseMinor;
       remainingMonthCount += 1;
+      counted += 1;
+      const next = rollForward(cursor, item.recurrence);
+      if (next <= cursor) break;
+      if (cursor < todayIso && next < todayIso) {
+        cursor = next;
+        while (cursor < todayIso) {
+          const stepped = rollForward(cursor, item.recurrence);
+          if (stepped <= cursor) break;
+          cursor = stepped;
+        }
+      } else {
+        cursor = next;
+      }
     }
 
     if (inDangerZone) {

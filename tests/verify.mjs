@@ -15,6 +15,7 @@ import {
   completeItem,
   createSeedState,
   createVault,
+  loadState,
   markBackup,
   togglePauseItem,
   undoLog,
@@ -270,5 +271,52 @@ assert.equal(/\.\.\./.test(indexHtml), false, 'index.html should use &hellip; in
 const appJs = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 assert.ok(appJs.includes('overlay.inert = true') && appJs.includes('overlay.inert = false'));
 assert.ok(appJs.includes('[role="button"][data-detail-id]'));
+
+// 11. Audit hardening: corrupt backup, undoLog guard, monthly telemetry, dup IDs, CSV/ICS escaping
+const corruptStore = new Map([['cadence_state_v1', '{broken json']]);
+let corruptTriggered = false;
+const recovered = loadState({
+  getItem: (k) => corruptStore.get(k) ?? null,
+  setItem: (k, v) => corruptStore.set(k, v)
+}, () => { corruptTriggered = true; });
+assert.equal(corruptTriggered, true);
+assert.equal(corruptStore.get('cadence_state_v1_corrupt_backup'), '{broken json');
+assert.ok(recovered.items.length >= 1);
+
+const roll1 = completeItem(seed, 'cyc_01', '2026-12-12');
+const roll2 = completeItem(roll1.state, 'cyc_01', '2027-01-18');
+const afterOldUndo = undoLog(roll2.state, roll1.log.logId);
+assert.equal(afterOldUndo.items.find((i) => i.id === 'cyc_01').nextDueDate, '2027-02-18');
+assert.equal(afterOldUndo.logs.some((l) => l.logId === roll1.log.logId), false);
+
+const multiTelemetryState = {
+  ...seed,
+  items: [
+    { id: 'w1', title: 'Weekly', category: 'bill', nextDueDate: '2026-12-14', recurrence: { unit: 'weeks', interval: 1 }, costMinor: 1000, currency: 'USD', billingType: 'manual_pay', leadTimeDays: 3, status: 'active' },
+    { id: 'o1', title: 'Overdue Mo', category: 'bill', nextDueDate: '2026-11-28', recurrence: { unit: 'months', interval: 1, anchorDay: 28 }, costMinor: 500, currency: 'USD', billingType: 'manual_pay', leadTimeDays: 3, status: 'active' }
+  ]
+};
+const multiTelemetry = computeTelemetry(multiTelemetryState, '2026-12-12');
+assert.equal(multiTelemetry.remainingMonthCount, 5); // 3 weekly (Dec 14,21,28) + 2 monthly (Nov 28 overdue + Dec 28)
+assert.equal(multiTelemetry.remainingMonthMinor, (3 * 10 + 2 * 5) * 16200);
+
+assert.throws(() => validateState({
+  ...seed,
+  items: [seed.items[0], { ...seed.items[0], title: 'Dup' }]
+}), /Duplicate item id/);
+
+const escapeState = {
+  ...seed,
+  items: [
+    { ...seed.items[0], id: 'esc_1', title: '=CMD("x")' },
+    { ...seed.items[1], id: 'esc_2', title: '\t+1,foo;bar' }
+  ],
+  logs: []
+};
+const escapedCsv = buildCsvLedger(escapeState);
+assert.ok(escapedCsv.includes("'=CMD"));
+assert.ok(escapedCsv.includes("'\t+1"));
+const escapedIcs = buildIcs(escapeState, new Date('2026-12-12T00:00:00Z'));
+assert.ok(escapedIcs.includes('\\,foo\\;bar'));
 
 console.log('CADENCE verify.mjs: all assertions passed.');

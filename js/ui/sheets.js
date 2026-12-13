@@ -163,11 +163,28 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     el('fx-rows').appendChild(row);
   });
 
+  function syncSettingsCurrencyOptions() {
+    const select = el('setting-currency');
+    const prev = select.value;
+    const codes = [...new Set(
+      [...el('fx-rows').querySelectorAll('.fx-code')]
+        .map((input) => input.value.trim().toUpperCase())
+        .filter(Boolean)
+    )].sort();
+    select.innerHTML = codes.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (codes.length) select.value = codes.includes(prev) ? prev : codes[0];
+  }
+
+  el('fx-rows').addEventListener('input', (e) => {
+    if (e.target.classList.contains('fx-code')) syncSettingsCurrencyOptions();
+  });
+
   el('fx-rows').addEventListener('click', (e) => {
     const removeFx = e.target.closest('.fx-remove');
     if (!removeFx) return;
     if (el('fx-rows').querySelectorAll('.fx-row').length > 1) {
       removeFx.closest('.fx-row').remove();
+      syncSettingsCurrencyOptions();
     }
   });
 

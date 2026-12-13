@@ -77,7 +77,7 @@ export function buildJsonSnapshot(state) {
 
 function escapeCsvCell(value) {
   let str = String(value ?? '');
-  if (/^[=+\-@]/.test(str)) {
+  if (/^[\t\r=+\-@]/.test(str)) {
     str = `'${str}`;
   }
   if (/[",\r\n]/.test(str)) {
