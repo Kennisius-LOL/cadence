@@ -12,6 +12,7 @@ import {
   syncChipGroup
 } from './ui/views.js';
 import { initSheets } from './ui/sheets.js';
+import { animateViewEnter, closeOverlay, getTabDirection, openOverlay } from './ui/motion.js';
 
 const vault = createVault();
 const ui = {
@@ -25,6 +26,14 @@ const ui = {
 let lastDangerIds = new Set();
 let toastTimer = null;
 let pendingUndo = null;
+let initialized = false;
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  pendingUndo = null;
+  closeOverlay(el('toast'));
+}
 
 function showToast(message, undoFn = null, actionLabel = 'Undo', durationMs = 6000) {
   const toast = el('toast');
@@ -32,14 +41,11 @@ function showToast(message, undoFn = null, actionLabel = 'Undo', durationMs = 60
   pendingUndo = undoFn;
   el('toast-undo').textContent = actionLabel;
   el('toast-undo').hidden = !undoFn;
-  toast.hidden = false;
+  openOverlay(toast);
 
   clearTimeout(toastTimer);
   if (durationMs > 0) {
-    toastTimer = setTimeout(() => {
-      toast.hidden = true;
-      pendingUndo = null;
-    }, durationMs);
+    toastTimer = setTimeout(hideToast, durationMs);
   }
 }
 
@@ -87,6 +93,10 @@ async function runUpdateCheck(manual = false) {
 }
 
 function switchTab(tabName) {
+  const prevTab = initialized ? ui.activeTab : null;
+  initialized = true;
+  const dir = getTabDirection(prevTab, tabName);
+
   ui.activeTab = tabName;
   closeDetailView();
 
@@ -104,6 +114,13 @@ function switchTab(tabName) {
   }
 
   renderAll();
+  const activePanel = tabName === 'schedule'
+    ? null
+    : el(`view-${tabName}`);
+  if (activePanel) animateViewEnter(activePanel, dir);
+  if (tabName === 'radar' || tabName === 'schedule') {
+    animateViewEnter(el('section-schedule'), dir);
+  }
   window.scrollTo(0, 0);
 }
 
@@ -123,7 +140,7 @@ function deleteCycleWithUndo(id) {
   const result = vault.deleteItem(id);
   if (!result) return;
   if (ui.activeDetailId === id) closeDetailView();
-  el('cycle-sheet').hidden = true;
+  sheets.closeSheetById('cycle-sheet');
   renderAll();
   showToast(`Deleted ${result.item.title}.`, () => {
     if (vault.undo(result.undoToken)) {
@@ -191,12 +208,12 @@ document.addEventListener('click', (e) => {
 
   const closeSheet = e.target.closest('[data-close-sheet]');
   if (closeSheet) {
-    el(closeSheet.getAttribute('data-close-sheet')).hidden = true;
+    sheets.closeSheetById(closeSheet.getAttribute('data-close-sheet'));
     return;
   }
 
   if (e.target.classList.contains('sheet-backdrop')) {
-    e.target.hidden = true;
+    closeOverlay(e.target);
   }
 });
 
@@ -209,8 +226,8 @@ document.addEventListener('keydown', (e) => {
 el('btn-open-profile').addEventListener('click', () => switchTab('profile'));
 el('btn-add-cycle').addEventListener('click', () => sheets.openCycleSheet(null));
 el('btn-settings-menu').addEventListener('click', sheets.openSettingsSheet);
-el('btn-export-menu').addEventListener('click', () => { el('export-sheet').hidden = false; });
-el('schedule-search').addEventListener('input', () => renderSchedule(vault.getState(), ui, lastDangerIds));
+el('btn-export-menu').addEventListener('click', sheets.openExportSheet);
+el('schedule-search').addEventListener('input', () => renderSchedule(vault.getState(), ui, lastDangerIds, { animate: false }));
 
 el('btn-dock-alerts').addEventListener('click', () => {
   const telemetry = computeTelemetry(vault.getState(), getTodayIso());
@@ -268,15 +285,11 @@ el('btn-detail-delete').addEventListener('click', () => {
 el('toast-undo').addEventListener('click', () => {
   if (!pendingUndo) return;
   const fn = pendingUndo;
-  pendingUndo = null;
-  el('toast').hidden = true;
+  hideToast();
   fn();
 });
 
-el('toast-close').addEventListener('click', () => {
-  el('toast').hidden = true;
-  pendingUndo = null;
-});
+el('toast-close').addEventListener('click', hideToast);
 
 switchTab('radar');
 runUpdateCheck(false);

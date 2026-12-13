@@ -3,6 +3,7 @@ import { majorToMinor, minorToMajor } from '../burn.js';
 import { deriveInitials } from '../store.js';
 import { buildCsvLedger, buildIcs, buildJsonSnapshot, triggerDownload } from '../export.js';
 import { el, escapeHtml } from './views.js';
+import { closeOverlay, openOverlay } from './motion.js';
 
 function populateCurrencySelect(state, selectEl, selectedCode) {
   const codes = Object.keys(state.settings.staticFxRates).sort();
@@ -53,7 +54,7 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     el('field-status').value = item ? item.status : 'active';
 
     syncAnchorVisibility();
-    el('cycle-sheet').hidden = false;
+    openOverlay(el('cycle-sheet'), { focusPanel: true });
   }
 
   function openSettingsSheet() {
@@ -62,7 +63,15 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     populateCurrencySelect(state, el('setting-currency'), state.settings.baseCurrency);
     el('setting-lead').value = state.settings.defaultLeadDays;
     renderFxRows(state.settings.staticFxRates);
-    el('settings-sheet').hidden = false;
+    openOverlay(el('settings-sheet'), { focusPanel: true });
+  }
+
+  function openExportSheet() {
+    openOverlay(el('export-sheet'), { focusPanel: true });
+  }
+
+  function closeSheetById(id) {
+    closeOverlay(el(id));
   }
 
   async function runExport(filename, content, mimeType, successMsg) {
@@ -89,9 +98,9 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
   }
 
   function closeAllSheets() {
-    el('cycle-sheet').hidden = true;
-    el('settings-sheet').hidden = true;
-    el('export-sheet').hidden = true;
+    closeOverlay(el('cycle-sheet'));
+    closeOverlay(el('settings-sheet'));
+    closeOverlay(el('export-sheet'));
   }
 
   el('field-unit').addEventListener('change', syncAnchorVisibility);
@@ -131,7 +140,7 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
         status: el('field-status').value
       });
       onMutate();
-      el('cycle-sheet').hidden = true;
+      closeOverlay(el('cycle-sheet'));
       showToast('Cycle saved.');
     } catch (err) {
       showToast(`Validation error: ${err.message}`);
@@ -185,7 +194,7 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
         operatorInitials: deriveInitials(operatorName)
       });
       onMutate();
-      el('settings-sheet').hidden = true;
+      closeOverlay(el('settings-sheet'));
       showToast(`Settings applied (${nextBase}, ${defaultLeadDays}d lead).`);
     } catch (err) {
       showToast(`Settings error: ${err.message}`);
@@ -193,7 +202,7 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
   });
 
   el('btn-export-ics').addEventListener('click', () => {
-    el('export-sheet').hidden = true;
+    closeOverlay(el('export-sheet'));
     runExport(
       `cadence-${getTodayIso()}.ics`,
       buildIcs(vault.getState()),
@@ -203,7 +212,7 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
   });
 
   el('btn-export-csv').addEventListener('click', () => {
-    el('export-sheet').hidden = true;
+    closeOverlay(el('export-sheet'));
     runExport(
       `cadence-ledger-${getTodayIso()}.csv`,
       buildCsvLedger(vault.getState()),
@@ -213,12 +222,12 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
   });
 
   el('btn-export-json').addEventListener('click', () => {
-    el('export-sheet').hidden = true;
+    closeOverlay(el('export-sheet'));
     triggerJsonBackup();
   });
 
   el('btn-import-json').addEventListener('click', () => {
-    el('export-sheet').hidden = true;
+    closeOverlay(el('export-sheet'));
     el('import-file-input').value = '';
     el('import-file-input').click();
   });
@@ -235,5 +244,5 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     }
   });
 
-  return { openCycleSheet, openSettingsSheet, triggerJsonBackup, closeAllSheets };
+  return { openCycleSheet, openSettingsSheet, openExportSheet, closeSheetById, triggerJsonBackup, closeAllSheets };
 }

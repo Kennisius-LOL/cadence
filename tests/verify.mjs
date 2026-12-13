@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { dateDiffDays, rollForward } from '../js/recurrence.js';
 import {
   computeMonthlyEquivalentMinor,
@@ -26,6 +27,13 @@ import {
   extractBuildNumber,
   isNewerVersion
 } from '../js/native.js';
+import {
+  STAGGER_CAP,
+  closeOverlay,
+  getStaggerIndex,
+  getTabDirection,
+  openOverlay
+} from '../js/ui/motion.js';
 
 // 1. Anchor-Day Snap Rule (no month-end drift)
 const monthly31 = { unit: 'months', interval: 1, anchorDay: 31 };
@@ -181,5 +189,67 @@ assert.equal(notifs[0].schedule.at.getDate(), 15); // 2026-12-20 minus 5d
 assert.equal(notifs[0].schedule.at.getHours(), 9);
 assert.equal(notifs[1].schedule.at.getDate(), 12); // lead date passed -> due date
 assert.ok(notifs[1].body.includes('Trial cutoff'));
+
+// 9. Motion choreography helpers, rapid overlay race safety & compositor CSS discipline
+assert.equal(getTabDirection('radar', 'schedule'), 'forward');
+assert.equal(getTabDirection('schedule', 'radar'), 'back');
+assert.equal(getTabDirection('radar', 'radar'), 'lift');
+assert.equal(getTabDirection(null, 'radar'), 'lift');
+
+assert.equal(getStaggerIndex(0), 0);
+assert.equal(getStaggerIndex(3), 3);
+assert.equal(getStaggerIndex(25), STAGGER_CAP);
+assert.equal(getStaggerIndex(-2), 0);
+
+const classes = new Set();
+const attrs = new Map();
+const listeners = new Map();
+const fakeOverlay = {
+  hidden: true,
+  offsetWidth: 0,
+  classList: {
+    add: (c) => classes.add(c),
+    remove: (c) => classes.delete(c),
+    contains: (c) => classes.has(c)
+  },
+  setAttribute: (k, v) => attrs.set(k, v),
+  addEventListener: (ev, fn) => listeners.set(ev, fn),
+  removeEventListener: (ev, fn) => {
+    if (listeners.get(ev) === fn) listeners.delete(ev);
+  }
+};
+
+openOverlay(fakeOverlay);
+assert.equal(fakeOverlay.hidden, false);
+assert.equal(fakeOverlay.classList.contains('is-open'), true);
+assert.equal(attrs.get('aria-hidden'), 'false');
+
+closeOverlay(fakeOverlay, { durationMs: 180 });
+assert.equal(fakeOverlay.classList.contains('is-open'), false);
+assert.equal(attrs.get('aria-hidden'), 'true');
+
+// Rapid re-open before close timer finishes must cancel stale close
+openOverlay(fakeOverlay);
+await new Promise((r) => setTimeout(r, 260));
+assert.equal(fakeOverlay.hidden, false);
+assert.equal(fakeOverlay.classList.contains('is-open'), true);
+
+// Clean close completes after transition duration
+closeOverlay(fakeOverlay, { durationMs: 60 });
+await new Promise((r) => setTimeout(r, 140));
+assert.equal(fakeOverlay.hidden, true);
+
+const tokensCss = readFileSync(new URL('../css/tokens.css', import.meta.url), 'utf8');
+for (const token of ['--ease-premium', '--ease-taut', '--ease-exit', '--dur-micro', '--dur-sheet', '--stagger-step']) {
+  assert.ok(tokensCss.includes(token), `Missing motion token: ${token}`);
+}
+
+const layoutCss = readFileSync(new URL('../css/layout.css', import.meta.url), 'utf8');
+assert.ok(layoutCss.includes('@media (prefers-reduced-motion: reduce)'));
+const keyframeBlocks = layoutCss.match(/@keyframes\s+[\w-]+\s*\{[\s\S]*?\}\s*\}/g) || [];
+assert.ok(keyframeBlocks.length >= 6);
+for (const block of keyframeBlocks) {
+  assert.equal(/\b(width|height|top|left|right|bottom|margin|padding)\s*:/.test(block), false, `Keyframe animates layout property: ${block}`);
+}
 
 console.log('CADENCE verify.mjs: all assertions passed.');

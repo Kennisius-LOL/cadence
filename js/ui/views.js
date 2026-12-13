@@ -10,6 +10,7 @@ import {
   formatShortDate
 } from '../burn.js';
 import { getInstalledVersion } from '../native.js';
+import { getStaggerIndex } from './motion.js';
 
 export const el = (id) => document.getElementById(id);
 
@@ -44,7 +45,7 @@ function renderRuler(containerId, activeIndex) {
   let html = '';
   for (let i = 0; i < 18; i++) {
     const cls = i === activeIndex ? 'is-active' : (i % 3 === 0 ? 'is-major' : '');
-    html += `<span class="ruler-tick ${cls}"></span>`;
+    html += `<span class="ruler-tick ${cls}" style="--tick-i:${i}"></span>`;
   }
   el(containerId).innerHTML = html;
 }
@@ -80,7 +81,7 @@ export function renderDangerZone(state, dangerItems) {
   }
 
   const base = state.settings.baseCurrency;
-  container.innerHTML = dangerItems.map(({ item, deltaDays, monthlyEqMinor }) => {
+  container.innerHTML = dangerItems.map(({ item, deltaDays, monthlyEqMinor }, idx) => {
     const isOverdue = deltaDays < 0;
     const isTrial = item.billingType === 'free_trial';
     const cardCls = isOverdue ? 'is-overdue' : (isTrial ? 'is-trial' : '');
@@ -89,7 +90,7 @@ export function renderDangerZone(state, dangerItems) {
     const duePrefix = isTrial ? 'Renews ' : 'Due ';
 
     return `
-      <article class="action-card ${cardCls}">
+      <article class="action-card motion-item ${cardCls}" style="--stagger-i:${getStaggerIndex(idx)}">
         <div class="action-card-body" role="button" tabindex="0" data-detail-id="${escapeHtml(item.id)}">
           <div class="action-card-top">
             <div>
@@ -112,7 +113,7 @@ export function renderDangerZone(state, dangerItems) {
   }).join('');
 }
 
-export function renderSchedule(state, ui, dangerIds) {
+export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
   const query = el('schedule-search').value.trim().toLowerCase();
   const base = state.settings.baseCurrency;
 
@@ -142,14 +143,16 @@ export function renderSchedule(state, ui, dangerIds) {
     return;
   }
 
-  container.innerHTML = filtered.map((item) => {
+  container.innerHTML = filtered.map((item, idx) => {
     const monthlyEqMinor = item.status === 'active'
       ? computeMonthlyEquivalentMinor(item, state.settings)
       : 0;
     const mutedCls = item.status !== 'active' ? 'is-muted' : '';
     const statusSuffix = item.status !== 'active' ? ` · ${cap(item.status)}` : '';
+    const motionCls = animate ? 'motion-item' : '';
+    const staggerAttr = animate ? ` style="--stagger-i:${getStaggerIndex(idx)}"` : '';
     return `
-      <div role="button" tabindex="0" class="schedule-card ${mutedCls}" data-detail-id="${escapeHtml(item.id)}">
+      <div role="button" tabindex="0" class="schedule-card ${motionCls} ${mutedCls}"${staggerAttr} data-detail-id="${escapeHtml(item.id)}">
         <div style="min-width:0;">
           <h3 class="card-title">${escapeHtml(item.title)}</h3>
           <p class="card-sub">${escapeHtml(cap(item.category))} · ${escapeHtml(describeRecurrence(item.recurrence))} · ${escapeHtml(formatShortDate(item.nextDueDate))}${escapeHtml(statusSuffix)}</p>
@@ -177,12 +180,12 @@ export function renderLogs(state) {
   }
 
   const byId = new Map(state.items.map((i) => [i.id, i]));
-  container.innerHTML = recent.map((log) => {
+  container.innerHTML = recent.map((log, idx) => {
     const item = byId.get(log.itemId);
     const title = item ? item.title : log.itemId;
     const currency = item ? item.currency : state.settings.baseCurrency;
     return `
-      <div class="log-card">
+      <div class="log-card motion-item" style="--stagger-i:${getStaggerIndex(idx)}">
         <div style="min-width:0;">
           <p class="card-title">${escapeHtml(title)}</p>
           <p class="card-sub mono">${escapeHtml(formatShortDate(log.previousDueDate))} &rarr; ${escapeHtml(formatShortDate(log.newDueDate))} · ${escapeHtml(formatMoney(log.actualPaidMinor, currency))}</p>
@@ -263,7 +266,7 @@ export function renderProfile(state, ui) {
     }
   ];
 
-  el('profile-detail-rows').innerHTML = rows.map((r) => {
+  el('profile-detail-rows').innerHTML = rows.map((r, idx) => {
     const actionAttr = r.id === 'vault'
       ? 'data-backup-vault="true"'
       : (r.id === 'update' ? 'data-check-update="true"' : `data-profile-cat="${r.id}"`);
@@ -274,7 +277,7 @@ export function renderProfile(state, ui) {
       actionIcon = '<polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>';
     }
     return `
-    <div class="detail-info-row">
+    <div class="detail-info-row motion-item" style="--stagger-i:${getStaggerIndex(idx)}">
       <div class="detail-info-left">
         <div class="detail-info-icon">
           <svg class="icon icon-sm" viewBox="0 0 24 24">${r.icon}</svg>

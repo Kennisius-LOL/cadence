@@ -58,8 +58,20 @@
   --gutter-lg: 16px;
   --gutter-xl: 24px;
 
-  /* Motion */
-  --ease-state: 100ms ease-out;
-  --ease-enter: 220ms cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit: 150ms cubic-bezier(0.3, 0, 1, 1);
+  /* Motion — Expressive, Taut & Deliberate */
+  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-taut: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  --dur-micro: 150ms;
+  --dur-fast: 180ms;
+  --dur-medium: 250ms;
+  --dur-sheet: 280ms;
+  --dur-view: 300ms;
+  --stagger-step: 28ms;
+
+  /* Shorthand Aliases */
+  --ease-state: var(--dur-micro) var(--ease-taut);
+  --ease-enter: var(--dur-sheet) var(--ease-premium);
+  --ease-leave: var(--dur-fast) var(--ease-exit);
 }
