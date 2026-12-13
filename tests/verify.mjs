@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { dateDiffDays, rollForward } from '../js/recurrence.js';
+import {
+  computeMonthlyEquivalentMinor,
+  computeProfileStats,
+  computeTelemetry,
+  evaluateItem,
+  formatFullDate,
+  formatShortDate,
+  majorToMinor,
+  toBaseMinor
+} from '../js/burn.js';
+import {
+  completeItem,
+  createSeedState,
+  createVault,
+  markBackup,
+  togglePauseItem,
+  undoLog,
+  validateState
+} from '../js/store.js';
+import { buildCsvLedger, buildIcs } from '../js/export.js';
+
+// 1. Anchor-Day Snap Rule (no month-end drift)
+const monthly31 = { unit: 'months', interval: 1, anchorDay: 31 };
+assert.equal(rollForward('2026-01-31', monthly31), '2026-02-28');
+assert.equal(rollForward('2026-02-28', monthly31), '2026-03-31');
+assert.equal(rollForward('2024-01-31', monthly31), '2024-02-29'); // leap year
+assert.equal(rollForward('2024-02-29', monthly31), '2024-03-31');
+
+const monthlyLast = { unit: 'months', interval: 1, anchorDay: 'last' };
+assert.equal(rollForward('2026-01-31', monthlyLast), '2026-02-28');
+assert.equal(rollForward('2026-03-31', monthlyLast), '2026-04-30');
+
+assert.equal(rollForward('2026-12-20', { unit: 'days', interval: 14 }), '2027-01-03');
+assert.equal(rollForward('2026-12-12', { unit: 'weeks', interval: 2 }), '2026-12-26');
+assert.equal(rollForward('2024-02-29', { unit: 'years', interval: 1, anchorDay: 29 }), '2025-02-28');
+
+assert.equal(dateDiffDays('2026-12-12', '2026-12-18'), 6);
+assert.equal(dateDiffDays('2026-12-12', '2026-12-10'), -2);
+assert.equal(dateDiffDays('2026-12-12', '2026-12-12'), 0);
+
+// 2. Integer minor-unit math, FX, and date formatting
+assert.equal(majorToMinor(20, 'USD'), 2000);
+assert.equal(majorToMinor(85000, 'IDR'), 85000);
+assert.equal(formatShortDate('2026-12-18'), 'Dec 18');
+assert.equal(formatFullDate('2026-12-18'), 'Dec 18, 2026');
+
+const fx = { IDR: 1, USD: 16200 };
+assert.equal(toBaseMinor(2000, 'USD', 'IDR', fx), 324000);
+assert.equal(toBaseMinor(85000, 'IDR', 'IDR', fx), 85000);
+assert.equal(toBaseMinor(162000, 'IDR', 'USD', fx), 1000);
+
+const seed = createSeedState('2026-12-12');
+seed.items = seed.items.slice(0, 2);
+const telemetry = computeTelemetry(seed, '2026-12-12');
+assert.equal(telemetry.monthlyBurnMinor, 366500);
+assert.equal(telemetry.annualBurnMinor, 366500 * 12);
+assert.equal(telemetry.remainingMonthMinor, 324000);
+assert.equal(telemetry.remainingMonthCount, 1);
+assert.equal(telemetry.dangerItems.length, 1);
+
+const weeklyItem = { costMinor: 1000, currency: 'USD', recurrence: { unit: 'weeks', interval: 1 } };
+assert.equal(computeMonthlyEquivalentMinor(weeklyItem, { baseCurrency: 'USD', staticFxRates: fx }), Math.round(1000 * (52 / 12)));
+
+// 3. Profile stats breakdown & pause toggle
+const stats = computeProfileStats(seed);
+assert.equal(stats.subscriptionMonthlyMinor, 324000);
+assert.equal(stats.opsMonthlyMinor, 42500);
+assert.equal(stats.autoDebitPct, 50);
+
+const { state: pausedState, nextStatus } = togglePauseItem(seed, 'cyc_01');
+assert.equal(nextStatus, 'paused');
+assert.equal(computeTelemetry(pausedState, '2026-12-12').activeCount, 1);
+
+const backedUp = markBackup(seed, '2026-12-13');
+assert.equal(backedUp.settings.lastBackupDate, '2026-12-13');
+
+// 4. 1-Click Roll-Forward & Undo
+const { state: rolled, log } = completeItem(seed, 'cyc_01', '2026-12-12');
+assert.equal(rolled.items.find((i) => i.id === 'cyc_01').nextDueDate, '2027-01-18');
+const reverted = undoLog(rolled, log.logId);
+assert.equal(reverted.items.find((i) => i.id === 'cyc_01').nextDueDate, '2026-12-18');
+
+// 5. Backward-compatible schema validation (without optional profile fields)
+const legacyPayload = {
+  schemaVersion: '1.0.0',
+  settings: { baseCurrency: 'IDR', staticFxRates: { IDR: 1, USD: 16200 }, defaultLeadDays: 7 },
+  items: seed.items,
+  logs: seed.logs
+};
+const validatedLegacy = validateState(legacyPayload);
+assert.equal(validatedLegacy.settings.operatorName, 'Alex Rivera');
+assert.throws(() => validateState({ settings: {}, items: [], logs: [] }), /baseCurrency/);
+assert.throws(() => validateState({
+  ...seed,
+  items: [{ ...seed.items[0], nextDueDate: '2026-02-30' }]
+}), /nextDueDate/);
+
+// 6. ICS (full + single-item) & CSV exports
+const icsAll = buildIcs(seed, new Date('2026-12-12T00:00:00Z'));
+assert.ok(icsAll.includes('DTSTART;VALUE=DATE:20261218\r\n'));
+assert.ok(icsAll.includes('TRIGGER:-P7D\r\n'));
+
+const icsSingle = buildIcs(seed, new Date('2026-12-12T00:00:00Z'), 'cyc_02');
+assert.ok(icsSingle.includes('UID:cyc_02@cadence.local'));
+assert.ok(!icsSingle.includes('UID:cyc_01@cadence.local'));
+
+const csv = buildCsvLedger(seed);
+assert.ok(csv.includes('Vercel Pro Hosting'));
+assert.ok(csv.includes('cycle_log'));
+
+// 7. Deepened evaluateItem & createVault with in-memory storage adapter
+const evalResult = evaluateItem(seed.items[0], seed.settings, '2026-12-12');
+assert.equal(evalResult.baseMinor, 324000);
+assert.equal(evalResult.monthlyEqMinor, 324000);
+assert.equal(evalResult.deltaDays, 6);
+assert.equal(evalResult.inDangerZone, true);
+
+const memStore = new Map();
+const memStorage = {
+  getItem: (k) => memStore.get(k) ?? null,
+  setItem: (k, v) => memStore.set(k, v)
+};
+const vault = createVault(memStorage);
+const initialCount = vault.getState().items.length;
+const delRes = vault.deleteItem('cyc_01');
+assert.equal(vault.getState().items.length, initialCount - 1);
+assert.equal(vault.undo(delRes.undoToken), true);
+assert.equal(vault.getState().items.length, initialCount);
+
+// Stale undo token must not clobber newer mutations
+const pauseRes = vault.togglePauseItem('cyc_01');
+vault.markBackup('2026-12-13');
+assert.equal(vault.undo(pauseRes.undoToken), false);
+assert.equal(vault.getState().items.find((i) => i.id === 'cyc_01').status, 'paused');
+
+console.log('CADENCE verify.mjs: all assertions passed.');

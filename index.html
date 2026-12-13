@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>CADENCE — Mobile Radar</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sticky Mobile Header (hidden on Profile tab) -->
+    <header class="topbar" id="main-topbar">
+      <div class="brand-wrap">
+        <button type="button" class="avatar-btn" id="btn-open-profile" aria-label="Profile and Stats">AR</button>
+        <div>
+          <h1 class="brand-title">CADENCE</h1>
+          <p class="brand-sub mono" id="today-stamp">Local Radar</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn is-primary" id="btn-add-cycle" aria-label="Add Cycle">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-export-menu" aria-label="Export or Backup">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-settings-menu" aria-label="Settings and FX">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB: PROFILE & STATS -->
+      <section class="view-panel view-profile-panel" id="view-profile" data-view="profile" aria-label="Profile and Stats">
+        <div class="profile-hero">
+          <div class="profile-avatar-lg" id="profile-avatar">AR</div>
+          <h2 class="profile-name" id="profile-name">Alex Rivera</h2>
+          <p class="profile-sub" id="profile-sub">Local Radar Operator · IDR Vault</p>
+
+          <div class="profile-tags" id="profile-tags" role="group" aria-label="Operator highlights"></div>
+
+          <div class="profile-metrics">
+            <article class="ruler-card is-contrast">
+              <div>
+                <p class="kpi-label">Monthly Burn</p>
+                <p class="kpi-value mono" id="profile-monthly-burn">--</p>
+                <p class="kpi-sub" id="profile-active-cycles">0 Active Cycles</p>
+              </div>
+              <div class="ruler-scale" id="ruler-burn" aria-hidden="true"></div>
+            </article>
+
+            <article class="ruler-card">
+              <div>
+                <p class="kpi-label">Trials Tracked</p>
+                <p class="kpi-value mono" id="profile-trial-exposure">--</p>
+                <p class="kpi-sub" id="profile-autodebit-pct" style="color:var(--primary);">0% Auto-Debit</p>
+              </div>
+              <div class="ruler-scale" id="ruler-trials" aria-hidden="true"></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="copper-sheet">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="copper-sheet-head">
+            <h3 class="copper-sheet-title">Detailed Information</h3>
+            <button type="button" class="copper-icon-btn" id="btn-toggle-annual" aria-label="Toggle monthly or annual breakdown" title="Toggle Monthly / Annual">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+            </button>
+          </div>
+          <div id="profile-detail-rows"></div>
+        </div>
+      </section>
+
+      <!-- TAB: RADAR (Telemetry + Danger Zone + Safe Schedule) -->
+      <section class="view-panel is-active" id="view-radar" data-view="radar" aria-label="Morning Radar">
+        <div class="telemetry-grid">
+          <article class="kpi-card is-contrast">
+            <p class="kpi-label">Monthly Burn</p>
+            <div>
+              <p class="kpi-value mono" id="metric-monthly-burn">--</p>
+              <p class="kpi-sub" id="metric-active-count">0 active cycles</p>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <p class="kpi-label">Annualized</p>
+            <div>
+              <p class="kpi-value mono" id="metric-annual-burn">--</p>
+              <p class="kpi-sub">12-mo run rate</p>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <p class="kpi-label">Left This Mo</p>
+            <div>
+              <p class="kpi-value mono" id="metric-remaining-month">--</p>
+              <p class="kpi-sub" id="metric-remaining-hint">0 due this month</p>
+            </div>
+          </article>
+
+          <article class="kpi-card" id="card-danger-kpi">
+            <p class="kpi-label">Danger Zone</p>
+            <div>
+              <p class="kpi-value mono" id="metric-danger-count">0</p>
+              <p class="kpi-sub">Overdue &amp; trials</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="section-stack">
+          <div class="section-head">
+            <div class="section-title-wrap">
+              <svg class="icon icon-error" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              <h2 class="section-title">Danger Zone Radar</h2>
+            </div>
+            <span class="pill-count is-error mono" id="danger-count-pill">0</span>
+          </div>
+          <div class="card-stack" id="danger-list"></div>
+        </div>
+      </section>
+
+      <!-- SHARED SCHEDULE SECTION (shown on Radar & Schedule tabs) -->
+      <section class="section-stack" id="section-schedule" aria-label="Master Schedule">
+        <div class="section-head">
+          <h2 class="section-title">Master Schedule</h2>
+          <span class="pill-count mono" id="schedule-count-pill">0</span>
+        </div>
+
+        <label class="search-wrap">
+          <span class="sr-only">Search commitments</span>
+          <svg class="icon icon-sm search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" id="schedule-search" class="input search-input" placeholder="Search title, category, currency...">
+        </label>
+
+        <div class="chip-row" id="category-chips" role="group" aria-label="Filter by category">
+          <button type="button" class="chip is-selected" data-cat-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="chip" data-cat-filter="subscription" aria-pressed="false">Subscription</button>
+          <button type="button" class="chip" data-cat-filter="bill" aria-pressed="false">Bill</button>
+          <button type="button" class="chip" data-cat-filter="license" aria-pressed="false">License</button>
+          <button type="button" class="chip" data-cat-filter="maintenance" aria-pressed="false">Maintenance</button>
+          <button type="button" class="chip" data-cat-filter="admin" aria-pressed="false">Admin</button>
+        </div>
+
+        <div class="chip-row" id="status-chips" role="group" aria-label="Filter by status" hidden>
+          <button type="button" class="chip is-selected" data-status-filter="active" aria-pressed="true">Active</button>
+          <button type="button" class="chip" data-status-filter="paused" aria-pressed="false">Paused</button>
+          <button type="button" class="chip" data-status-filter="archived" aria-pressed="false">Archived</button>
+          <button type="button" class="chip" data-status-filter="all" aria-pressed="false">All Status</button>
+        </div>
+
+        <div class="card-stack is-tight" id="schedule-list"></div>
+      </section>
+
+      <!-- TAB: ACTIVITY LOG -->
+      <section class="view-panel" id="view-log" data-view="log" aria-label="Recent Roll-Forward Log">
+        <div class="section-stack">
+          <div class="section-head">
+            <h2 class="section-title">Recent Roll-Forward Log</h2>
+            <span class="pill-count mono" id="log-count-pill">0</span>
+          </div>
+          <div class="card-stack is-tight" id="log-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Pill Bottom Navigation Dock -->
+    <nav class="floating-dock-wrap" aria-label="Primary Navigation">
+      <div class="floating-dock">
+        <button type="button" class="dock-btn" data-nav-tab="profile" aria-label="Profile and Stats">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        </button>
+        <button type="button" class="dock-btn is-active" data-nav-tab="radar" aria-current="page" aria-label="Radar">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle><line x1="12" y1="3" x2="12" y2="9"></line></svg>
+        </button>
+        <button type="button" class="dock-btn" data-nav-tab="schedule" aria-label="Schedule">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        </button>
+        <button type="button" class="dock-btn" data-nav-tab="log" aria-label="Activity Log">
+          <svg class="icon" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+        </button>
+        <button type="button" class="dock-btn" id="btn-dock-alerts" aria-label="Danger Zone Alerts">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="dock-badge mono" id="dock-danger-badge" hidden>0</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Slide-In Cycle Detail View -->
+    <div class="detail-overlay" id="detail-view" role="dialog" aria-modal="true" aria-labelledby="detail-title" aria-hidden="true">
+      <div class="detail-shell">
+        <header class="topbar">
+          <div class="brand-wrap">
+            <button type="button" class="icon-btn" id="btn-detail-back" aria-label="Back" style="margin-right:10px;">
+              <svg class="icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            </button>
+            <div>
+              <h2 class="brand-title" id="detail-title">Commitment</h2>
+              <p class="brand-sub" id="detail-subtitle">Subscription · Auto-Debit</p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="btn-detail-edit" aria-label="Edit commitment">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+          </button>
+        </header>
+
+        <div class="detail-body">
+          <!-- Burnt-Copper Hero Sheet -->
+          <section class="detail-hero" aria-label="Commitment Summary">
+            <div class="detail-hero-top">
+              <div>
+                <p class="kpi-label" style="color:rgba(255,255,255,0.85);">Cycle Charge</p>
+                <p class="detail-hero-cost mono" id="detail-cost">--</p>
+                <p class="brand-sub mono" id="detail-mo-eq" style="color:rgba(255,255,255,0.85);">-- / mo eq.</p>
+              </div>
+              <span class="detail-hero-badge mono" id="detail-badge">--</span>
+            </div>
+
+            <div class="detail-alert-box">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <span id="detail-alert-copy">--</span>
+            </div>
+
+            <div class="detail-hero-foot">
+              <span>Next Due Date</span>
+              <span class="mono" id="detail-due" style="font-weight:600;">--</span>
+            </div>
+          </section>
+
+          <!-- Key Actions -->
+          <section aria-label="Key Actions">
+            <button type="button" class="btn btn-lg btn-pill btn-contrast btn-full" id="btn-detail-roll">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon></svg>
+              <span id="btn-detail-roll-label">Roll Forward</span>
+            </button>
+            <div class="detail-actions-grid">
+              <button type="button" class="btn btn-lg btn-secondary" id="btn-detail-pause">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="10" y1="15" x2="10" y2="9"></line><line x1="14" y1="15" x2="14" y2="9"></line></svg>
+                <span id="btn-detail-pause-label">Pause Cycle</span>
+              </button>
+              <button type="button" class="btn btn-lg btn-secondary" id="btn-detail-ics">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                <span>Export .ICS</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 2x2 Schedule & Anchor Breakdown -->
+          <section class="telemetry-grid" aria-label="Schedule Details">
+            <article class="detail-stat-card">
+              <p class="kpi-label">Cadence</p>
+              <p class="detail-stat-val mono" id="detail-cadence">--</p>
+              <p class="kpi-sub" id="detail-anchor">--</p>
+            </article>
+            <article class="detail-stat-card">
+              <p class="kpi-label">Annual Impact</p>
+              <p class="detail-stat-val mono" id="detail-annual">--</p>
+              <p class="kpi-sub">12-mo projection</p>
+            </article>
+            <article class="detail-stat-card">
+              <p class="kpi-label">Lead Window</p>
+              <p class="detail-stat-val mono" id="detail-lead">--</p>
+              <p class="kpi-sub">Danger Zone trigger</p>
+            </article>
+            <article class="detail-stat-card">
+              <p class="kpi-label">Status</p>
+              <p class="detail-stat-val mono text-success" id="detail-status">Active</p>
+              <p class="kpi-sub" id="detail-status-sub">Tracked on radar</p>
+            </article>
+          </section>
+
+          <!-- Cycle Activity -->
+          <section class="section-stack" aria-label="Cycle Activity">
+            <div class="section-head">
+              <h3 class="section-title">Cycle Activity</h3>
+              <span class="pill-count mono" id="detail-activity-count">0</span>
+            </div>
+            <div class="card-stack is-tight" id="detail-history"></div>
+          </section>
+
+          <!-- Destructive Action -->
+          <section style="padding-top:12px; border-top:1px solid var(--outline-variant);">
+            <button type="button" class="btn btn-lg btn-danger btn-full" id="btn-detail-delete">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+              <span>Delete Commitment</span>
+            </button>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add / Edit Cycle Bottom Sheet -->
+    <div class="sheet-backdrop" id="cycle-sheet" role="dialog" aria-modal="true" aria-labelledby="cycle-sheet-title" hidden>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h3 class="section-title" id="cycle-sheet-title">Add Cycle</h3>
+          <button type="button" class="icon-btn is-square" data-close-sheet="cycle-sheet" aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <form id="cycle-form">
+          <input type="hidden" id="field-id">
+          <div class="form-grid">
+            <label class="form-field full">
+              <span class="form-label">Title</span>
+              <input type="text" id="field-title" class="input" required maxlength="120" placeholder="e.g. Supabase Pro">
+            </label>
+            <label class="form-field">
+              <span class="form-label">Category</span>
+              <select id="field-category" class="select">
+                <option value="subscription">Subscription</option>
+                <option value="bill">Bill</option>
+                <option value="license">License</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Billing Type</span>
+              <select id="field-billing" class="select">
+                <option value="auto_debit">Auto-Debit</option>
+                <option value="manual_pay">Manual Pay</option>
+                <option value="free_trial">Free Trial</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Next Due Date</span>
+              <input type="date" id="field-due" class="input mono" required>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Lead Days</span>
+              <input type="number" id="field-lead" class="input mono" inputmode="numeric" min="0" max="365" required>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Cost (Major)</span>
+              <input type="number" id="field-cost" class="input mono" inputmode="decimal" min="0" step="any" required>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Currency</span>
+              <select id="field-currency" class="select mono"></select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Every N</span>
+              <input type="number" id="field-interval" class="input mono" inputmode="numeric" min="1" max="3650" value="1" required>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Unit</span>
+              <select id="field-unit" class="select">
+                <option value="months">Months</option>
+                <option value="days">Days</option>
+                <option value="weeks">Weeks</option>
+                <option value="years">Years</option>
+              </select>
+            </label>
+            <div class="form-field full" id="anchor-field">
+              <label class="form-label" for="field-anchor">Anchor Day (1–31, prevents Feb drift)</label>
+              <input type="number" id="field-anchor" class="input mono" inputmode="numeric" min="1" max="31" placeholder="Defaults to due date day">
+              <label class="checkbox-row">
+                <input type="checkbox" id="field-anchor-last">
+                Pin to last day of every month
+              </label>
+            </div>
+            <label class="form-field full">
+              <span class="form-label">Status</span>
+              <select id="field-status" class="select">
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+          </div>
+          <div class="sheet-foot">
+            <button type="button" class="btn btn-lg btn-danger" id="btn-delete-cycle" style="margin-right:auto;" hidden>Delete</button>
+            <button type="button" class="btn btn-lg btn-surface" data-close-sheet="cycle-sheet">Cancel</button>
+            <button type="submit" class="btn btn-lg btn-primary">Save Cycle</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Settings & Offline FX Bottom Sheet -->
+    <div class="sheet-backdrop" id="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-sheet-title" hidden>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h3 class="section-title" id="settings-sheet-title">Radar Settings</h3>
+          <button type="button" class="icon-btn is-square" data-close-sheet="settings-sheet" aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <form id="settings-form">
+          <div class="form-grid">
+            <label class="form-field full">
+              <span class="form-label">Operator Name</span>
+              <input type="text" id="setting-operator" class="input" maxlength="48" placeholder="Alex Rivera">
+            </label>
+            <label class="form-field">
+              <span class="form-label">Base Currency</span>
+              <select id="setting-currency" class="select mono"></select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Default Lead Days</span>
+              <input type="number" id="setting-lead" class="input mono" inputmode="numeric" min="0" max="365" required>
+            </label>
+            <div class="form-field full">
+              <span class="form-label">Static FX Rates (e.g. IDR=1, USD=16200)</span>
+              <div id="fx-rows"></div>
+              <button type="button" class="btn btn-surface" id="btn-add-fx" style="align-self:flex-start;">Add Currency</button>
+            </div>
+          </div>
+          <div class="sheet-foot">
+            <button type="button" class="btn btn-lg btn-surface" data-close-sheet="settings-sheet">Cancel</button>
+            <button type="submit" class="btn btn-lg btn-primary">Apply Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Export & Backup Bottom Sheet -->
+    <div class="sheet-backdrop" id="export-sheet" role="dialog" aria-modal="true" aria-labelledby="export-sheet-title" hidden>
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h3 class="section-title" id="export-sheet-title">Export &amp; Backup</h3>
+          <button type="button" class="icon-btn is-square" data-close-sheet="export-sheet" aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="card-stack is-tight">
+          <button type="button" class="export-item" id="btn-export-ics">
+            <span>Export .ICS Calendar Alerts</span>
+            <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </button>
+          <button type="button" class="export-item" id="btn-export-csv">
+            <span>Export CSV Ledger</span>
+            <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </button>
+          <button type="button" class="export-item" id="btn-export-json">
+            <span>Backup JSON Snapshot</span>
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          </button>
+          <button type="button" class="export-item" id="btn-import-json">
+            <span>Restore JSON Snapshot</span>
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          </button>
+          <input type="file" id="import-file-input" accept="application/json,.json" class="sr-only">
+        </div>
+      </div>
+    </div>
+
+    <!-- Inverse Toast with Undo -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span class="toast-msg" id="toast-msg"></span>
+      <div class="toast-actions">
+        <button type="button" class="toast-btn" id="toast-undo" hidden>Undo</button>
+        <button type="button" class="toast-btn is-muted" id="toast-close">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,199 @@
+import { dateDiffDays, parseIsoDate } from './recurrence.js';
+
+const ZERO_DECIMAL_CURRENCIES = new Set(['IDR', 'JPY', 'KRW', 'VND']);
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function getCurrencyDecimals(currency) {
+  return ZERO_DECIMAL_CURRENCIES.has(String(currency || '').toUpperCase()) ? 0 : 2;
+}
+
+export function majorToMinor(majorValue, currency) {
+  const decimals = getCurrencyDecimals(currency);
+  const factor = Math.pow(10, decimals);
+  return Math.round(Number(majorValue) * factor);
+}
+
+export function minorToMajor(minorValue, currency) {
+  const decimals = getCurrencyDecimals(currency);
+  return minorValue / Math.pow(10, decimals);
+}
+
+export function toBaseMinor(costMinor, fromCurrency, baseCurrency, staticFxRates) {
+  if (!costMinor) return 0;
+  const from = String(fromCurrency).toUpperCase();
+  const base = String(baseCurrency).toUpperCase();
+  if (from === base) return Math.round(costMinor);
+
+  const fromRate = Number(staticFxRates[from]);
+  const baseRate = Number(staticFxRates[base]);
+  if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(baseRate) || baseRate <= 0) {
+    throw new Error(`Missing or invalid static FX rate for ${from} -> ${base}`);
+  }
+
+  const fromMajor = minorToMajor(costMinor, from);
+  const baseMajor = fromMajor * (fromRate / baseRate);
+  return majorToMinor(baseMajor, base);
+}
+
+export function getMonthlyFactor(recurrence) {
+  const interval = Number(recurrence.interval);
+  switch (recurrence.unit) {
+    case 'days':
+      return 365 / (12 * interval);
+    case 'weeks':
+      return 52 / (12 * interval);
+    case 'months':
+      return 1 / interval;
+    case 'years':
+      return 1 / (12 * interval);
+    default:
+      throw new Error(`Unsupported recurrence unit: ${recurrence.unit}`);
+  }
+}
+
+export function computeMonthlyEquivalentMinor(item, settings) {
+  const baseMinor = toBaseMinor(
+    item.costMinor,
+    item.currency,
+    settings.baseCurrency,
+    settings.staticFxRates
+  );
+  return Math.round(baseMinor * getMonthlyFactor(item.recurrence));
+}
+
+export function isInDangerZone(item, todayIso) {
+  if (item.status !== 'active') return false;
+  const deltaDays = dateDiffDays(todayIso, item.nextDueDate);
+  return deltaDays <= item.leadTimeDays || item.billingType === 'free_trial';
+}
+
+export function evaluateItem(item, settings, todayIso = null) {
+  const baseMinor = toBaseMinor(
+    item.costMinor,
+    item.currency,
+    settings.baseCurrency,
+    settings.staticFxRates
+  );
+  const monthlyEqMinor = Math.round(baseMinor * getMonthlyFactor(item.recurrence));
+  const deltaDays = todayIso ? dateDiffDays(todayIso, item.nextDueDate) : null;
+  const inDangerZone = todayIso
+    ? item.status === 'active' && (deltaDays <= item.leadTimeDays || item.billingType === 'free_trial')
+    : false;
+  return { baseMinor, monthlyEqMinor, deltaDays, inDangerZone };
+}
+
+export function computeTelemetry(state, todayIso) {
+  const currentMonthPrefix = todayIso.slice(0, 7);
+  let monthlyBurnMinor = 0;
+  let remainingMonthMinor = 0;
+  let remainingMonthCount = 0;
+  let activeCount = 0;
+  const dangerItems = [];
+
+  for (const item of state.items) {
+    if (item.status !== 'active') continue;
+    activeCount += 1;
+
+    const { baseMinor, monthlyEqMinor, deltaDays, inDangerZone } = evaluateItem(item, state.settings, todayIso);
+    monthlyBurnMinor += monthlyEqMinor;
+
+    if (item.nextDueDate.slice(0, 7) === currentMonthPrefix) {
+      remainingMonthMinor += baseMinor;
+      remainingMonthCount += 1;
+    }
+
+    if (inDangerZone) {
+      dangerItems.push({ item, deltaDays, baseMinor, monthlyEqMinor });
+    }
+  }
+
+  dangerItems.sort((a, b) => a.deltaDays - b.deltaDays);
+
+  return {
+    monthlyBurnMinor,
+    annualBurnMinor: monthlyBurnMinor * 12,
+    remainingMonthMinor,
+    remainingMonthCount,
+    dangerItems,
+    activeCount
+  };
+}
+
+export function computeProfileStats(state) {
+  const byCategory = {
+    subscription: 0,
+    bill: 0,
+    license: 0,
+    maintenance: 0,
+    admin: 0
+  };
+  let totalMonthlyMinor = 0;
+  let activeCount = 0;
+  let autoDebitCount = 0;
+  let trialExposureMinor = 0;
+  let trialCount = 0;
+
+  for (const item of state.items) {
+    if (item.status !== 'active') continue;
+    activeCount += 1;
+    const { baseMinor, monthlyEqMinor } = evaluateItem(item, state.settings);
+    totalMonthlyMinor += monthlyEqMinor;
+    if (byCategory[item.category] !== undefined) {
+      byCategory[item.category] += monthlyEqMinor;
+    }
+    if (item.billingType === 'auto_debit') autoDebitCount += 1;
+    if (item.billingType === 'free_trial') {
+      trialCount += 1;
+      trialExposureMinor += baseMinor;
+    }
+  }
+
+  const pct = (part) => (totalMonthlyMinor > 0 ? Math.round((part / totalMonthlyMinor) * 100) : 0);
+  const autoDebitPct = activeCount > 0 ? Math.round((autoDebitCount / activeCount) * 100) : 0;
+
+  return {
+    totalMonthlyMinor,
+    activeCount,
+    autoDebitPct,
+    trialExposureMinor,
+    trialCount,
+    subscriptionMonthlyMinor: byCategory.subscription,
+    subscriptionPct: pct(byCategory.subscription),
+    licenseBillMonthlyMinor: byCategory.license + byCategory.bill,
+    licenseBillPct: pct(byCategory.license + byCategory.bill),
+    opsMonthlyMinor: byCategory.maintenance + byCategory.admin,
+    opsPct: pct(byCategory.maintenance + byCategory.admin)
+  };
+}
+
+export function formatMoney(minorInt, currency) {
+  const code = String(currency || 'IDR').toUpperCase();
+  const decimals = getCurrencyDecimals(code);
+  const major = minorInt / Math.pow(10, decimals);
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    }).format(major);
+  } catch {
+    return `${code} ${major.toFixed(decimals)}`;
+  }
+}
+
+export function formatShortDate(iso) {
+  const { month, day } = parseIsoDate(iso);
+  return `${MONTH_NAMES[month - 1]} ${day < 10 ? '0' + day : day}`;
+}
+
+export function formatFullDate(iso) {
+  const { year, month, day } = parseIsoDate(iso);
+  return `${MONTH_NAMES[month - 1]} ${day < 10 ? '0' + day : day}, ${year}`;
+}
+
+export function formatCountdown(deltaDays) {
+  if (deltaDays < 0) return `${Math.abs(deltaDays)}d overdue`;
+  if (deltaDays === 0) return 'Due today';
+  return `${deltaDays}d left`;
+}
