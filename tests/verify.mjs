@@ -20,6 +20,12 @@ import {
   validateState
 } from '../js/store.js';
 import { buildCsvLedger, buildIcs } from '../js/export.js';
+import {
+  buildDangerNotifications,
+  checkForReleaseUpdate,
+  extractBuildNumber,
+  isNewerVersion
+} from '../js/native.js';
 
 // 1. Anchor-Day Snap Rule (no month-end drift)
 const monthly31 = { unit: 'months', interval: 1, anchorDay: 31 };
@@ -134,5 +140,46 @@ const pauseRes = vault.togglePauseItem('cyc_01');
 vault.markBackup('2026-12-13');
 assert.equal(vault.undo(pauseRes.undoToken), false);
 assert.equal(vault.getState().items.find((i) => i.id === 'cyc_01').status, 'paused');
+
+// 8. Version comparison, update check, and local notification schedule
+assert.equal(extractBuildNumber('Latest (build-14)'), 14);
+assert.equal(extractBuildNumber('v1.0.0'), null);
+assert.equal(isNewerVersion('build-2', 'build-3'), true);
+assert.equal(isNewerVersion('build-3', 'build-3'), false);
+assert.equal(isNewerVersion('build-5', 'v1.0.0', 5, 1), false);
+assert.equal(isNewerVersion('v1.0.0', 'v1.0.1'), true);
+assert.equal(isNewerVersion('v1.1.0', 'v1.0.9'), false);
+
+const mockFetch = async () => ({
+  ok: true,
+  json: async () => ({
+    tag_name: 'latest',
+    name: 'Latest (build-7)',
+    body: 'Automated Android APK build (`build-7`).',
+    assets: [{ name: 'cadence.apk', browser_download_url: 'https://example.com/cadence.apk' }]
+  })
+});
+const up = await checkForReleaseUpdate('v1.0.0', 2, mockFetch);
+assert.equal(up.hasUpdate, true);
+assert.equal(up.remoteVer, 'build-7');
+assert.equal(up.apkUrl, 'https://example.com/cadence.apk');
+const upSame = await checkForReleaseUpdate('build-7', 7, mockFetch);
+assert.equal(upSame.hasUpdate, false);
+
+const notifNow = new Date(2026, 11, 10, 8, 0, 0); // 2026-12-10 08:00 local
+const notifState = {
+  items: [
+    { id: 'future_lead', title: 'Future Lead', nextDueDate: '2026-12-20', leadTimeDays: 5, costMinor: 1000, currency: 'USD', billingType: 'auto_debit', status: 'active' },
+    { id: 'urgent_due', title: 'Urgent Due', nextDueDate: '2026-12-12', leadTimeDays: 5, costMinor: 500, currency: 'USD', billingType: 'free_trial', status: 'active' },
+    { id: 'paused_item', title: 'Paused', nextDueDate: '2026-12-20', leadTimeDays: 5, costMinor: 1000, currency: 'USD', billingType: 'auto_debit', status: 'paused' },
+    { id: 'past_item', title: 'Past', nextDueDate: '2026-12-09', leadTimeDays: 2, costMinor: 1000, currency: 'USD', billingType: 'manual_pay', status: 'active' }
+  ]
+};
+const notifs = buildDangerNotifications(notifState, notifNow);
+assert.equal(notifs.length, 2);
+assert.equal(notifs[0].schedule.at.getDate(), 15); // 2026-12-20 minus 5d
+assert.equal(notifs[0].schedule.at.getHours(), 9);
+assert.equal(notifs[1].schedule.at.getDate(), 12); // lead date passed -> due date
+assert.ok(notifs[1].body.includes('Trial cutoff'));
 
 console.log('CADENCE verify.mjs: all assertions passed.');

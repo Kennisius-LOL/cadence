@@ -9,6 +9,7 @@ import {
   formatMoney,
   formatShortDate
 } from '../burn.js';
+import { getInstalledVersion } from '../native.js';
 
 export const el = (id) => document.getElementById(id);
 
@@ -253,10 +254,26 @@ export function renderProfile(state, ui) {
       label: 'Local Vault Snapshot',
       val: backupLabel,
       icon: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline>'
+    },
+    {
+      id: 'update',
+      label: 'App Build & Updates',
+      val: `${getInstalledVersion().version} · Tap to check`,
+      icon: '<polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>'
     }
   ];
 
-  el('profile-detail-rows').innerHTML = rows.map((r) => `
+  el('profile-detail-rows').innerHTML = rows.map((r) => {
+    const actionAttr = r.id === 'vault'
+      ? 'data-backup-vault="true"'
+      : (r.id === 'update' ? 'data-check-update="true"' : `data-profile-cat="${r.id}"`);
+    let actionIcon = '<polyline points="9 18 15 12 9 6"></polyline>';
+    if (r.id === 'vault') {
+      actionIcon = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>';
+    } else if (r.id === 'update') {
+      actionIcon = '<polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>';
+    }
+    return `
     <div class="detail-info-row">
       <div class="detail-info-left">
         <div class="detail-info-icon">
@@ -267,14 +284,12 @@ export function renderProfile(state, ui) {
           <p class="detail-info-val mono">${escapeHtml(r.val)}</p>
         </div>
       </div>
-      <button type="button" class="copper-icon-btn" ${r.id === 'vault' ? 'data-backup-vault="true"' : `data-profile-cat="${r.id}"`} aria-label="Action for ${escapeHtml(r.label)}">
-        <svg class="icon icon-sm" viewBox="0 0 24 24">${r.id === 'vault'
-          ? '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>'
-          : '<polyline points="9 18 15 12 9 6"></polyline>'
-        }</svg>
+      <button type="button" class="copper-icon-btn" ${actionAttr} aria-label="Action for ${escapeHtml(r.label)}">
+        <svg class="icon icon-sm" viewBox="0 0 24 24">${actionIcon}</svg>
       </button>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 export function renderDetailView(state, activeDetailId, todayIso, onMissing) {

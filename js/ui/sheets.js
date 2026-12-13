@@ -65,12 +65,27 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     el('settings-sheet').hidden = false;
   }
 
+  async function runExport(filename, content, mimeType, successMsg) {
+    try {
+      await triggerDownload(filename, content, mimeType);
+      showToast(successMsg);
+    } catch (err) {
+      if (!/cancel/i.test(err?.message)) {
+        showToast(`Export failed: ${err.message}`);
+      }
+    }
+  }
+
   function triggerJsonBackup() {
     const todayIso = getTodayIso();
     const state = vault.markBackup(todayIso);
     onMutate();
-    triggerDownload(`cadence-backup-${todayIso}.json`, buildJsonSnapshot(state), 'application/json;charset=utf-8');
-    showToast(`Saved JSON snapshot (${state.items.length} cycles).`);
+    runExport(
+      `cadence-backup-${todayIso}.json`,
+      buildJsonSnapshot(state),
+      'application/json;charset=utf-8',
+      `Saved JSON snapshot (${state.items.length} cycles).`
+    );
   }
 
   function closeAllSheets() {
@@ -179,14 +194,22 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
 
   el('btn-export-ics').addEventListener('click', () => {
     el('export-sheet').hidden = true;
-    triggerDownload(`cadence-${getTodayIso()}.ics`, buildIcs(vault.getState()), 'text/calendar;charset=utf-8');
-    showToast('Exported .ICS calendar alerts.');
+    runExport(
+      `cadence-${getTodayIso()}.ics`,
+      buildIcs(vault.getState()),
+      'text/calendar;charset=utf-8',
+      'Exported .ICS calendar alerts.'
+    );
   });
 
   el('btn-export-csv').addEventListener('click', () => {
     el('export-sheet').hidden = true;
-    triggerDownload(`cadence-ledger-${getTodayIso()}.csv`, buildCsvLedger(vault.getState()), 'text/csv;charset=utf-8');
-    showToast('Exported CSV ledger.');
+    runExport(
+      `cadence-ledger-${getTodayIso()}.csv`,
+      buildCsvLedger(vault.getState()),
+      'text/csv;charset=utf-8',
+      'Exported CSV ledger.'
+    );
   });
 
   el('btn-export-json').addEventListener('click', () => {

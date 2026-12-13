@@ -2,6 +2,7 @@ import { getTodayIso } from './recurrence.js';
 import { computeTelemetry, formatShortDate } from './burn.js';
 import { createVault } from './store.js';
 import { buildIcs, triggerDownload } from './export.js';
+import { checkForReleaseUpdate, getInstalledVersion, syncLocalNotifications } from './native.js';
 import {
   el,
   renderActiveView,
@@ -25,7 +26,7 @@ let lastDangerIds = new Set();
 let toastTimer = null;
 let pendingUndo = null;
 
-function showToast(message, undoFn = null, actionLabel = 'Undo') {
+function showToast(message, undoFn = null, actionLabel = 'Undo', durationMs = 6000) {
   const toast = el('toast');
   el('toast-msg').textContent = message;
   pendingUndo = undoFn;
@@ -34,10 +35,12 @@ function showToast(message, undoFn = null, actionLabel = 'Undo') {
   toast.hidden = false;
 
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toast.hidden = true;
-    pendingUndo = null;
-  }, 6000);
+  if (durationMs > 0) {
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+      pendingUndo = null;
+    }, durationMs);
+  }
 }
 
 function closeDetailView() {
@@ -56,8 +59,31 @@ function openDetailView(id) {
 }
 
 function renderAll() {
-  const { dangerIds } = renderActiveView(vault.getState(), ui, getTodayIso(), closeDetailView);
+  const state = vault.getState();
+  const { dangerIds } = renderActiveView(state, ui, getTodayIso(), closeDetailView);
   lastDangerIds = dangerIds;
+  syncLocalNotifications(state);
+}
+
+async function runUpdateCheck(manual = false) {
+  const { version, build } = getInstalledVersion();
+  if (!manual && version === 'dev') return;
+  if (!navigator.onLine) {
+    if (manual) showToast('Offline — cannot check updates.');
+    return;
+  }
+  try {
+    const { hasUpdate, remoteVer, apkUrl } = await checkForReleaseUpdate(version, build);
+    if (hasUpdate && apkUrl) {
+      showToast(`Update available (${remoteVer}).`, () => {
+        window.location.href = apkUrl;
+      }, 'Update', 0);
+    } else if (manual) {
+      showToast(`Up to date (${version}).`);
+    }
+  } catch (err) {
+    if (manual) showToast(`Update check failed: ${err.message}`);
+  }
 }
 
 function switchTab(tabName) {
@@ -154,6 +180,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (e.target.closest('[data-backup-vault]')) return sheets.triggerJsonBackup();
+  if (e.target.closest('[data-check-update]')) return runUpdateCheck(true);
 
   const profileCat = e.target.closest('[data-profile-cat]');
   if (profileCat) {
@@ -220,13 +247,19 @@ el('btn-detail-pause').addEventListener('click', () => {
     }
   });
 });
-el('btn-detail-ics').addEventListener('click', () => {
+el('btn-detail-ics').addEventListener('click', async () => {
   if (!ui.activeDetailId) return;
   const state = vault.getState();
   const item = state.items.find((i) => i.id === ui.activeDetailId);
   if (!item) return;
-  triggerDownload(`cadence-${item.id}.ics`, buildIcs(state, new Date(), item.id), 'text/calendar;charset=utf-8');
-  showToast(`Exported .ICS alert for ${item.title}.`);
+  try {
+    await triggerDownload(`cadence-${item.id}.ics`, buildIcs(state, new Date(), item.id), 'text/calendar;charset=utf-8');
+    showToast(`Exported .ICS alert for ${item.title}.`);
+  } catch (err) {
+    if (!/cancel/i.test(err?.message)) {
+      showToast(`Export failed: ${err.message}`);
+    }
+  }
 });
 el('btn-detail-delete').addEventListener('click', () => {
   if (ui.activeDetailId) deleteCycleWithUndo(ui.activeDetailId);
@@ -246,23 +279,4 @@ el('toast-close').addEventListener('click', () => {
 });
 
 switchTab('radar');
-
-// shortcut: checks GitHub Releases on launch; upgrade to native updater plugin for silent background installs
-(async function checkForUpdate() {
-  const current = document.querySelector('meta[name="cadence-version"]')?.content;
-  if (!current || !navigator.onLine) return;
-  try {
-    const res = await fetch('https://api.github.com/repos/mackenziebirlymassie-lang/cadence/releases/latest');
-    if (!res.ok) return;
-    const rel = await res.json();
-    const apk = rel.assets?.find((a) => a.name.endsWith('.apk'));
-    const remoteVer = rel.tag_name === 'latest' ? (rel.name?.match(/build-\d+/)?.[0] || rel.tag_name) : rel.tag_name;
-    if (apk && remoteVer && remoteVer !== current) {
-      showToast(`Update available (${remoteVer}).`, () => {
-        window.open(apk.browser_download_url, '_blank', 'noopener');
-      }, 'Update');
-    }
-  } catch {
-    // Offline or rate-limited; ignore silently.
-  }
-})();
+runUpdateCheck(false);

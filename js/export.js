@@ -145,7 +145,23 @@ export function buildCsvLedger(state) {
   return rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function triggerDownload(filename, content, mimeType) {
+export async function triggerDownload(filename, content, mimeType) {
+  const cap = globalThis.Capacitor;
+  if (cap?.isNativePlatform?.() && cap.Plugins?.Filesystem && cap.Plugins?.Share) {
+    const { uri } = await cap.Plugins.Filesystem.writeFile({
+      path: filename,
+      data: content,
+      directory: 'CACHE',
+      encoding: 'utf8'
+    });
+    await cap.Plugins.Share.share({
+      title: filename,
+      url: uri,
+      dialogTitle: `Export ${filename}`
+    });
+    return;
+  }
+
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

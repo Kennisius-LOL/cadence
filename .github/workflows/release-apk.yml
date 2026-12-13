@@ -36,29 +36,51 @@ jobs:
           cp index.html www/
           cp -r css js www/
           BUILD_VER="${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}"
-          sed -i "s|</head>|<meta name=\"cadence-version\" content=\"${BUILD_VER}\"></head>|" www/index.html
+          sed -i "s|</head>|<meta name=\"cadence-version\" content=\"${BUILD_VER}\"><meta name=\"cadence-build\" content=\"${{ github.run_number }}\"></head>|" www/index.html
 
       - name: Initialize Capacitor Android project
         run: |
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor/local-notifications@6
           npx cap init "CADENCE" "com.cadence.radar" --web-dir www
           npx cap add android
           npx cap sync android
+          BUILD_VER="${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}"
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"${BUILD_VER}\"/" android/app/build.gradle
 
-      - name: Build Android APK
-        working-directory: android
-        run: ./gradlew assembleDebug
-
-      - name: Prepare APK artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk cadence.apk
+      - name: Build and Sign Android Release APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          (cd android && ./gradlew assembleRelease)
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > /tmp/cadence.p12
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk cadence-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks /tmp/cadence.p12 \
+            --ks-type PKCS12 \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASS" \
+            --key-pass "env:ANDROID_KEYSTORE_PASS" \
+            --out cadence.apk \
+            cadence-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify cadence.apk
+          rm -f /tmp/cadence.p12 cadence-aligned.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cadence-apk
           path: cadence.apk
+
+      - name: Move rolling latest tag
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: |
+          git tag -f latest
+          git push -f origin latest
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -67,4 +89,5 @@ jobs:
           name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Latest (build-{0})', github.run_number) }}
           body: "Automated Android APK build (`build-${{ github.run_number }}`)."
           files: cadence.apk
+          make_latest: true
           generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
