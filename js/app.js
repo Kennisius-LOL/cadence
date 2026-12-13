@@ -27,6 +27,7 @@ let lastDangerIds = new Set();
 let toastTimer = null;
 let pendingUndo = null;
 let initialized = false;
+let detailPrevFocus = null;
 
 function hideToast() {
   clearTimeout(toastTimer);
@@ -52,16 +53,26 @@ function showToast(message, undoFn = null, actionLabel = 'Undo', durationMs = 60
 function closeDetailView() {
   ui.activeDetailId = null;
   const overlay = el('detail-view');
+  const active = document.activeElement;
+  const focusInside = active && overlay.contains(active);
   overlay.setAttribute('aria-hidden', 'true');
   overlay.classList.remove('is-open');
+  overlay.inert = true;
+  if (focusInside && detailPrevFocus?.focus) {
+    detailPrevFocus.focus({ preventScroll: true });
+  }
+  detailPrevFocus = null;
 }
 
 function openDetailView(id) {
+  detailPrevFocus = document.activeElement;
   ui.activeDetailId = id;
   renderDetailView(vault.getState(), id, getTodayIso(), closeDetailView);
   const overlay = el('detail-view');
+  overlay.inert = false;
   overlay.setAttribute('aria-hidden', 'false');
   overlay.classList.add('is-open');
+  el('btn-detail-back')?.focus({ preventScroll: true });
 }
 
 function renderAll() {
@@ -206,6 +217,15 @@ document.addEventListener('click', (e) => {
     return switchTab('schedule');
   }
 
+  if (e.target.closest('[data-reset-filters]')) {
+    el('schedule-search').value = '';
+    ui.activeCatFilter = 'all';
+    ui.activeStatusFilter = ui.activeTab === 'schedule' ? 'all' : 'active';
+    syncChipGroup('category-chips', 'data-cat-filter', ui.activeCatFilter);
+    syncChipGroup('status-chips', 'data-status-filter', ui.activeStatusFilter);
+    return renderSchedule(vault.getState(), ui, lastDangerIds);
+  }
+
   const closeSheet = e.target.closest('[data-close-sheet]');
   if (closeSheet) {
     sheets.closeSheetById(closeSheet.getAttribute('data-close-sheet'));
@@ -218,9 +238,18 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  sheets.closeAllSheets();
-  closeDetailView();
+  if (e.key === 'Escape') {
+    sheets.closeAllSheets();
+    closeDetailView();
+    return;
+  }
+
+  if (e.key === 'Enter' || e.key === ' ') {
+    const trigger = e.target.closest?.('[role="button"][data-detail-id]');
+    if (!trigger) return;
+    e.preventDefault();
+    openDetailView(trigger.getAttribute('data-detail-id'));
+  }
 });
 
 el('btn-open-profile').addEventListener('click', () => switchTab('profile'));

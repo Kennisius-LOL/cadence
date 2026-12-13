@@ -252,4 +252,23 @@ for (const block of keyframeBlocks) {
   assert.equal(/\b(width|height|top|left|right|bottom|margin|padding)\s*:/.test(block), false, `Keyframe animates layout property: ${block}`);
 }
 
+// 10. Accessibility & frontend UI engineering invariants
+const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+assert.match(indexHtml, /id="detail-view"[^>]*\binert\b/);
+assert.equal(/\sstyle="/.test(indexHtml), false, 'index.html should not contain inline style attributes');
+
+const viewsJs = readFileSync(new URL('../js/ui/views.js', import.meta.url), 'utf8');
+for (const svgTag of [...indexHtml.matchAll(/<svg\b[^>]*>/g), ...viewsJs.matchAll(/<svg\b[^>]*>/g)]) {
+  assert.ok(svgTag[0].includes('aria-hidden="true"'), `Decorative SVG missing aria-hidden="true": ${svgTag[0]}`);
+}
+assert.ok(layoutCss.includes(':focus-visible'));
+assert.equal(/line-height:\s*\d+px/.test(layoutCss), false, 'layout.css should use unitless line-height');
+assert.ok(layoutCss.includes('-moz-osx-font-smoothing: grayscale'));
+assert.ok(layoutCss.includes('::selection'));
+assert.equal(/\.\.\./.test(indexHtml), false, 'index.html should use &hellip; instead of ...');
+
+const appJs = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+assert.ok(appJs.includes('overlay.inert = true') && appJs.includes('overlay.inert = false'));
+assert.ok(appJs.includes('[role="button"][data-detail-id]'));
+
 console.log('CADENCE verify.mjs: all assertions passed.');

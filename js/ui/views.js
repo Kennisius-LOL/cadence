@@ -13,6 +13,7 @@ import { getInstalledVersion } from '../native.js';
 import { getStaggerIndex } from './motion.js';
 
 export const el = (id) => document.getElementById(id);
+const MID = '\u2009·\u2009';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -52,7 +53,7 @@ function renderRuler(containerId, activeIndex) {
 
 export function renderHeader(state, todayIso, dangerCount) {
   el('btn-open-profile').textContent = state.settings.operatorInitials;
-  el('today-stamp').textContent = `Local Radar · ${formatShortDate(todayIso)} · ${state.settings.baseCurrency}`;
+  el('today-stamp').textContent = `Local Radar${MID}${formatShortDate(todayIso)}${MID}${state.settings.baseCurrency}`;
 
   const dockBadge = el('dock-danger-badge');
   dockBadge.textContent = String(dangerCount);
@@ -76,7 +77,7 @@ export function renderTelemetry(state, telemetry) {
 export function renderDangerZone(state, dangerItems) {
   const container = el('danger-list');
   if (dangerItems.length === 0) {
-    container.innerHTML = `<div class="empty-box">All clear — no commitments inside your ${state.settings.defaultLeadDays}-day radar window.</div>`;
+    container.innerHTML = `<div class="empty-box" role="status">All clear — no commitments inside your ${state.settings.defaultLeadDays}-day radar window.</div>`;
     return;
   }
 
@@ -95,7 +96,7 @@ export function renderDangerZone(state, dangerItems) {
           <div class="action-card-top">
             <div>
               <h3 class="card-title">${escapeHtml(item.title)}</h3>
-              <p class="card-sub">${escapeHtml(cap(item.category))} · ${billingLabel(item.billingType)}</p>
+              <p class="card-sub">${escapeHtml(cap(item.category))}${MID}${billingLabel(item.billingType)}</p>
             </div>
             <span class="status-badge mono ${badgeCls}">${escapeHtml(formatCountdown(deltaDays))}</span>
           </div>
@@ -139,7 +140,12 @@ export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
   const container = el('schedule-list');
 
   if (filtered.length === 0) {
-    container.innerHTML = '<div class="empty-box">No commitments match the current filter.</div>';
+    const hasFilter = Boolean(query)
+      || ui.activeCatFilter !== 'all'
+      || (ui.activeTab === 'schedule' && ui.activeStatusFilter !== 'all');
+    container.innerHTML = hasFilter
+      ? '<div class="empty-box empty-box-actions" role="status"><span>No commitments match the current filter.</span><button type="button" class="btn btn-secondary" data-reset-filters="true">Reset</button></div>'
+      : '<div class="empty-box" role="status">No commitments scheduled yet.</div>';
     return;
   }
 
@@ -148,21 +154,21 @@ export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
       ? computeMonthlyEquivalentMinor(item, state.settings)
       : 0;
     const mutedCls = item.status !== 'active' ? 'is-muted' : '';
-    const statusSuffix = item.status !== 'active' ? ` · ${cap(item.status)}` : '';
+    const statusSuffix = item.status !== 'active' ? `${MID}${cap(item.status)}` : '';
     const motionCls = animate ? 'motion-item' : '';
     const staggerAttr = animate ? ` style="--stagger-i:${getStaggerIndex(idx)}"` : '';
     return `
       <div role="button" tabindex="0" class="schedule-card ${motionCls} ${mutedCls}"${staggerAttr} data-detail-id="${escapeHtml(item.id)}">
-        <div style="min-width:0;">
+        <div class="min-w-0">
           <h3 class="card-title">${escapeHtml(item.title)}</h3>
-          <p class="card-sub">${escapeHtml(cap(item.category))} · ${escapeHtml(describeRecurrence(item.recurrence))} · ${escapeHtml(formatShortDate(item.nextDueDate))}${escapeHtml(statusSuffix)}</p>
+          <p class="card-sub">${escapeHtml(cap(item.category))}${MID}${escapeHtml(describeRecurrence(item.recurrence))}${MID}${escapeHtml(formatShortDate(item.nextDueDate))}${escapeHtml(statusSuffix)}</p>
         </div>
         <div class="schedule-card-right">
           <div>
-            <p class="action-card-cost mono">${item.status === 'active' ? escapeHtml(formatMoney(monthlyEqMinor, base)) : '--'}</p>
+            <p class="action-card-cost mono">${item.status === 'active' ? escapeHtml(formatMoney(monthlyEqMinor, base)) : '—'}</p>
             <p class="card-sub mono">${item.status === 'active' ? '/mo eq.' : escapeHtml(item.status)}</p>
           </div>
-          <svg class="icon icon-sm" style="color:var(--on-surface-variant);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          <svg class="icon icon-sm text-muted" aria-hidden="true" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
         </div>
       </div>
     `;
@@ -175,7 +181,7 @@ export function renderLogs(state) {
   const container = el('log-list');
 
   if (recent.length === 0) {
-    container.innerHTML = '<div class="empty-box">No roll-forwards recorded yet.</div>';
+    container.innerHTML = '<div class="empty-box" role="status">No roll-forwards recorded yet.</div>';
     return;
   }
 
@@ -186,9 +192,9 @@ export function renderLogs(state) {
     const currency = item ? item.currency : state.settings.baseCurrency;
     return `
       <div class="log-card motion-item" style="--stagger-i:${getStaggerIndex(idx)}">
-        <div style="min-width:0;">
+        <div class="min-w-0">
           <p class="card-title">${escapeHtml(title)}</p>
-          <p class="card-sub mono">${escapeHtml(formatShortDate(log.previousDueDate))} &rarr; ${escapeHtml(formatShortDate(log.newDueDate))} · ${escapeHtml(formatMoney(log.actualPaidMinor, currency))}</p>
+          <p class="card-sub mono">${escapeHtml(formatShortDate(log.previousDueDate))} &rarr; ${escapeHtml(formatShortDate(log.newDueDate))}${MID}${escapeHtml(formatMoney(log.actualPaidMinor, currency))}</p>
         </div>
         <div class="log-card-right">
           <span class="card-sub mono">${escapeHtml(formatShortDate(log.completedDate))}</span>
@@ -205,7 +211,7 @@ export function renderProfile(state, ui) {
 
   el('profile-avatar').textContent = state.settings.operatorInitials;
   el('profile-name').textContent = state.settings.operatorName;
-  el('profile-sub').textContent = `Local Radar Operator · ${base} Vault`;
+  el('profile-sub').textContent = `Local Radar Operator${MID}${base} Vault`;
 
   const tags = [
     `${state.settings.defaultLeadDays}d Lead`,
@@ -230,26 +236,26 @@ export function renderProfile(state, ui) {
   const mult = ui.profileAnnualMode ? 12 : 1;
   const suffix = ui.profileAnnualMode ? '/ yr' : '/ mo';
   const backupLabel = state.settings.lastBackupDate
-    ? `Last backup ${formatShortDate(state.settings.lastBackupDate)} · ${state.items.length} cycles`
-    : `No backup yet · ${state.items.length} cycles`;
+    ? `Last backup ${formatShortDate(state.settings.lastBackupDate)}${MID}${state.items.length} cycles`
+    : `No backup yet${MID}${state.items.length} cycles`;
 
   const rows = [
     {
       id: 'subscription',
       label: 'Subscription Burn',
-      val: `${formatMoney(stats.subscriptionMonthlyMinor * mult, base)} ${suffix} · ${stats.subscriptionPct}%`,
+      val: `${formatMoney(stats.subscriptionMonthlyMinor * mult, base)} ${suffix}${MID}${stats.subscriptionPct}%`,
       icon: '<rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 3H8"></path>'
     },
     {
       id: 'license',
       label: 'License & Bill Burn',
-      val: `${formatMoney(stats.licenseBillMonthlyMinor * mult, base)} ${suffix} · ${stats.licenseBillPct}%`,
+      val: `${formatMoney(stats.licenseBillMonthlyMinor * mult, base)} ${suffix}${MID}${stats.licenseBillPct}%`,
       icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>'
     },
     {
       id: 'maintenance',
       label: 'Maintenance & Admin',
-      val: `${formatMoney(stats.opsMonthlyMinor * mult, base)} ${suffix} · ${stats.opsPct}%`,
+      val: `${formatMoney(stats.opsMonthlyMinor * mult, base)} ${suffix}${MID}${stats.opsPct}%`,
       icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline>'
     },
     {
@@ -261,7 +267,7 @@ export function renderProfile(state, ui) {
     {
       id: 'update',
       label: 'App Build & Updates',
-      val: `${getInstalledVersion().version} · Tap to check`,
+      val: `${getInstalledVersion().version}${MID}Tap to check`,
       icon: '<polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>'
     }
   ];
@@ -280,15 +286,15 @@ export function renderProfile(state, ui) {
     <div class="detail-info-row motion-item" style="--stagger-i:${getStaggerIndex(idx)}">
       <div class="detail-info-left">
         <div class="detail-info-icon">
-          <svg class="icon icon-sm" viewBox="0 0 24 24">${r.icon}</svg>
+          <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24">${r.icon}</svg>
         </div>
-        <div style="min-width:0;">
+        <div class="min-w-0">
           <p class="detail-info-label">${escapeHtml(r.label)}</p>
           <p class="detail-info-val mono">${escapeHtml(r.val)}</p>
         </div>
       </div>
       <button type="button" class="copper-icon-btn" ${actionAttr} aria-label="Action for ${escapeHtml(r.label)}">
-        <svg class="icon icon-sm" viewBox="0 0 24 24">${actionIcon}</svg>
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24">${actionIcon}</svg>
       </button>
     </div>
   `;
@@ -309,7 +315,7 @@ export function renderDetailView(state, activeDetailId, todayIso, onMissing) {
   const isPaused = item.status === 'paused';
 
   el('detail-title').textContent = item.title;
-  el('detail-subtitle').textContent = `${cap(item.category)} · ${billingLabel(item.billingType)}`;
+  el('detail-subtitle').textContent = `${cap(item.category)}${MID}${billingLabel(item.billingType)}`;
   el('detail-cost').textContent = formatMoney(item.costMinor, item.currency);
 
   el('detail-mo-eq').textContent = item.currency !== base
@@ -355,13 +361,13 @@ export function renderDetailView(state, activeDetailId, todayIso, onMissing) {
     ? itemLogs.map((log) => `
         <div class="log-card">
           <div>
-            <p class="card-sub mono" style="color:var(--on-surface);">${escapeHtml(formatShortDate(log.previousDueDate))} &rarr; ${escapeHtml(formatShortDate(log.newDueDate))}</p>
+            <p class="card-sub mono text-on-surface">${escapeHtml(formatShortDate(log.previousDueDate))} &rarr; ${escapeHtml(formatShortDate(log.newDueDate))}</p>
             <p class="card-sub mono">${escapeHtml(formatMoney(log.actualPaidMinor, item.currency))} on ${escapeHtml(formatShortDate(log.completedDate))}</p>
           </div>
           <button type="button" class="btn btn-secondary" data-undo-log="${escapeHtml(log.logId)}">Undo</button>
         </div>
       `).join('')
-    : '<div class="empty-box">No roll-forwards recorded yet for this cycle.</div>';
+    : '<div class="empty-box" role="status">No roll-forwards recorded yet for this cycle.</div>';
 }
 
 export function renderActiveView(state, ui, todayIso, onDetailMissing) {
