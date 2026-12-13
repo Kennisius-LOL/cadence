@@ -24,6 +24,10 @@ export function createSeedState(todayIso = getTodayIso()) {
         SGD: 12000
       },
       defaultLeadDays: 7,
+      monthlyBudgetMinor: 0,
+      notificationsEnabled: true,
+      notificationHour: 9,
+      autoCheckUpdates: true,
       operatorName: 'Alex Rivera',
       operatorInitials: 'AR',
       lastBackupDate: null
@@ -135,11 +139,29 @@ function validateSettings(rawSettings) {
   const lastBackupDate = rawSettings.lastBackupDate && isValidIsoDate(rawSettings.lastBackupDate)
     ? rawSettings.lastBackupDate
     : null;
+  const monthlyBudgetMinor = Number.isInteger(rawSettings.monthlyBudgetMinor) && rawSettings.monthlyBudgetMinor >= 0
+    ? rawSettings.monthlyBudgetMinor
+    : 0;
+  const notificationsEnabled = typeof rawSettings.notificationsEnabled === 'boolean'
+    ? rawSettings.notificationsEnabled
+    : true;
+  const notificationHour = Number.isInteger(rawSettings.notificationHour)
+    && rawSettings.notificationHour >= 0
+    && rawSettings.notificationHour <= 23
+    ? rawSettings.notificationHour
+    : 9;
+  const autoCheckUpdates = typeof rawSettings.autoCheckUpdates === 'boolean'
+    ? rawSettings.autoCheckUpdates
+    : true;
 
   return {
     baseCurrency: baseUpper,
     staticFxRates: normalizedRates,
     defaultLeadDays,
+    monthlyBudgetMinor,
+    notificationsEnabled,
+    notificationHour,
+    autoCheckUpdates,
     operatorName,
     operatorInitials,
     lastBackupDate
@@ -403,6 +425,13 @@ export function createVault(storage = globalThis.localStorage, { onCorrupt } = {
         return { ...cur, items };
       });
       return { item: removed, undoToken };
+    },
+
+    clearAllItems() {
+      if (state.items.length === 0) return null;
+      const prevItems = state.items;
+      const undoToken = commit({ ...state, items: [] }, (cur) => ({ ...cur, items: prevItems }));
+      return { count: prevItems.length, undoToken };
     },
 
     togglePauseItem(id) {

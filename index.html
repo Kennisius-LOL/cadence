@@ -81,7 +81,7 @@
       <!-- TAB: RADAR (Telemetry + Danger Zone + Safe Schedule) -->
       <section class="view-panel is-active" id="view-radar" data-view="radar" aria-label="Morning Radar">
         <div class="telemetry-grid">
-          <article class="kpi-card is-contrast">
+          <article class="kpi-card is-contrast" id="card-burn-kpi">
             <p class="kpi-label">Monthly Burn</p>
             <div>
               <p class="kpi-value mono" id="metric-monthly-burn">&mdash;</p>
@@ -409,6 +409,49 @@
               <span class="form-label">Default Lead Days</span>
               <input type="number" id="setting-lead" class="input mono" inputmode="numeric" min="0" max="365" required>
             </label>
+            <label class="form-field">
+              <span class="form-label">Monthly Budget Cap</span>
+              <input type="number" id="setting-budget" class="input mono" inputmode="decimal" min="0" step="any" placeholder="0 (off)">
+            </label>
+            <label class="form-field">
+              <span class="form-label">Alert Hour (Local)</span>
+              <select id="setting-notif-hour" class="select mono">
+                <option value="0">00:00</option>
+                <option value="1">01:00</option>
+                <option value="2">02:00</option>
+                <option value="3">03:00</option>
+                <option value="4">04:00</option>
+                <option value="5">05:00</option>
+                <option value="6">06:00</option>
+                <option value="7">07:00</option>
+                <option value="8">08:00</option>
+                <option value="9">09:00</option>
+                <option value="10">10:00</option>
+                <option value="11">11:00</option>
+                <option value="12">12:00</option>
+                <option value="13">13:00</option>
+                <option value="14">14:00</option>
+                <option value="15">15:00</option>
+                <option value="16">16:00</option>
+                <option value="17">17:00</option>
+                <option value="18">18:00</option>
+                <option value="19">19:00</option>
+                <option value="20">20:00</option>
+                <option value="21">21:00</option>
+                <option value="22">22:00</option>
+                <option value="23">23:00</option>
+              </select>
+            </label>
+            <div class="form-field full">
+              <label class="checkbox-row">
+                <input type="checkbox" id="setting-notif-enabled">
+                Enable Danger Zone local alerts
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="setting-auto-update">
+                Check for app updates on launch
+              </label>
+            </div>
             <div class="form-field full">
               <span class="form-label">Static FX Rates (e.g. IDR=1, USD=16200)</span>
               <div id="fx-rows"></div>
@@ -416,6 +459,7 @@
             </div>
           </div>
           <div class="sheet-foot">
+            <button type="button" class="btn btn-lg btn-danger btn-delete-start" id="btn-clear-cycles">Clear Cycles</button>
             <button type="button" class="btn btn-lg btn-surface" data-close-sheet="settings-sheet">Cancel</button>
             <button type="submit" class="btn btn-lg btn-primary">Apply Settings</button>
           </div>

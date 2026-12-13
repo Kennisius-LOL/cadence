@@ -68,8 +68,15 @@ export function renderTelemetry(state, telemetry) {
   const base = state.settings.baseCurrency;
   const dangerCount = telemetry.dangerItems.length;
 
+  const budget = state.settings.monthlyBudgetMinor || 0;
   el('metric-monthly-burn').textContent = formatMoney(telemetry.monthlyBurnMinor, base);
-  el('metric-active-count').textContent = `${telemetry.activeCount} active cycle${telemetry.activeCount === 1 ? '' : 's'}`;
+  if (budget > 0) {
+    const pct = Math.round((telemetry.monthlyBurnMinor / budget) * 100);
+    el('metric-active-count').textContent = `${telemetry.activeCount} active${MID}${pct}% of cap`;
+  } else {
+    el('metric-active-count').textContent = `${telemetry.activeCount} active cycle${telemetry.activeCount === 1 ? '' : 's'}`;
+  }
+  el('card-burn-kpi').classList.toggle('is-over-budget', budget > 0 && telemetry.monthlyBurnMinor > budget);
   el('metric-annual-burn').textContent = formatMoney(telemetry.annualBurnMinor, base);
   el('metric-remaining-month').textContent = formatMoney(telemetry.remainingMonthMinor, base);
   el('metric-remaining-hint').textContent = `${telemetry.remainingMonthCount} due this month`;

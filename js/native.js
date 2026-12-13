@@ -66,14 +66,16 @@ function isoAtLocalHour(iso, hour = 9) {
 }
 
 export function buildDangerNotifications(state, now = new Date()) {
+  if (state.settings?.notificationsEnabled === false) return [];
+  const hour = Number.isInteger(state.settings?.notificationHour) ? state.settings.notificationHour : 9;
   const nowMs = now.getTime();
   const list = [];
 
   for (const item of state.items) {
     if (item.status !== 'active') continue;
     const leadIso = addDays(item.nextDueDate, -item.leadTimeDays);
-    const leadAt = isoAtLocalHour(leadIso, 9);
-    const dueAt = isoAtLocalHour(item.nextDueDate, 9);
+    const leadAt = isoAtLocalHour(leadIso, hour);
+    const dueAt = isoAtLocalHour(item.nextDueDate, hour);
     const fireAt = leadAt.getTime() > nowMs ? leadAt : (dueAt.getTime() > nowMs ? dueAt : null);
     if (!fireAt) continue;
 
@@ -96,6 +98,15 @@ export async function syncLocalNotifications(state) {
 
   try {
     let perms = await plugin.checkPermissions();
+    if (state.settings?.notificationsEnabled === false) {
+      if (perms.display === 'granted') {
+        const pending = await plugin.getPending();
+        if (pending.notifications?.length) {
+          await plugin.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+        }
+      }
+      return;
+    }
     if (perms.display === 'prompt') {
       perms = await plugin.requestPermissions();
     }

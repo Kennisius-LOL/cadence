@@ -319,4 +319,28 @@ assert.ok(escapedCsv.includes("'\t+1"));
 const escapedIcs = buildIcs(escapeState, new Date('2026-12-12T00:00:00Z'));
 assert.ok(escapedIcs.includes('\\,foo\\;bar'));
 
+// 12. New settings defaults, alert mute/hour, and clearAllItems undo
+assert.equal(validatedLegacy.settings.monthlyBudgetMinor, 0);
+assert.equal(validatedLegacy.settings.notificationsEnabled, true);
+assert.equal(validatedLegacy.settings.notificationHour, 9);
+assert.equal(validatedLegacy.settings.autoCheckUpdates, true);
+
+const mutedNotifs = buildDangerNotifications({
+  ...notifState,
+  settings: { notificationsEnabled: false, notificationHour: 20 }
+}, notifNow);
+assert.equal(mutedNotifs.length, 0);
+
+const customHourNotifs = buildDangerNotifications({
+  ...notifState,
+  settings: { notificationsEnabled: true, notificationHour: 20 }
+}, notifNow);
+assert.equal(customHourNotifs[0].schedule.at.getHours(), 20);
+
+const clearRes = vault.clearAllItems();
+assert.equal(clearRes.count, initialCount);
+assert.equal(vault.getState().items.length, 0);
+assert.equal(vault.undo(clearRes.undoToken), true);
+assert.equal(vault.getState().items.length, initialCount);
+
 console.log('CADENCE verify.mjs: all assertions passed.');

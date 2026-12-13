@@ -88,6 +88,7 @@ function renderAll() {
 }
 
 async function runUpdateCheck(manual = false) {
+  if (!manual && !vault.getState().settings.autoCheckUpdates) return;
   const { version, build } = getInstalledVersion();
   if (!manual && version === 'dev') return;
   if (!navigator.onLine) {
@@ -166,11 +167,26 @@ function deleteCycleWithUndo(id) {
   });
 }
 
+function clearCyclesWithUndo() {
+  const result = vault.clearAllItems();
+  if (!result) return;
+  closeDetailView();
+  sheets.closeSheetById('settings-sheet');
+  renderAll();
+  showToast(`Cleared ${result.count} cycle${result.count === 1 ? '' : 's'}.`, () => {
+    if (vault.undo(result.undoToken)) {
+      renderAll();
+      showToast('Cleared cycles restored.');
+    }
+  });
+}
+
 const sheets = initSheets({
   vault,
   onMutate: renderAll,
   showToast,
-  onDeleteCycle: deleteCycleWithUndo
+  onDeleteCycle: deleteCycleWithUndo,
+  onClearCycles: clearCyclesWithUndo
 });
 
 document.addEventListener('click', (e) => {

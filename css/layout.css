@@ -298,6 +298,14 @@ h1.brand-title {
   font-weight: 600;
 }
 
+.kpi-card.is-contrast.is-over-budget {
+  border-color: var(--error-container);
+}
+
+.kpi-card.is-contrast.is-over-budget .kpi-sub {
+  color: var(--error-container);
+}
+
 /* Section Headers */
 .section-stack {
   display: flex;

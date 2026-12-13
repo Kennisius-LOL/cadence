@@ -28,7 +28,7 @@ function renderFxRows(rates) {
   `).join('');
 }
 
-export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
+export function initSheets({ vault, onMutate, showToast, onDeleteCycle, onClearCycles }) {
   function openCycleSheet(id = null) {
     const state = vault.getState();
     const item = id ? state.items.find((i) => i.id === id) : null;
@@ -62,6 +62,14 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     el('setting-operator').value = state.settings.operatorName;
     populateCurrencySelect(state, el('setting-currency'), state.settings.baseCurrency);
     el('setting-lead').value = state.settings.defaultLeadDays;
+    el('setting-budget').value = state.settings.monthlyBudgetMinor > 0
+      ? minorToMajor(state.settings.monthlyBudgetMinor, state.settings.baseCurrency)
+      : '';
+    el('setting-notif-enabled').checked = state.settings.notificationsEnabled;
+    el('setting-notif-hour').value = String(state.settings.notificationHour);
+    el('setting-notif-hour').disabled = !state.settings.notificationsEnabled;
+    el('setting-auto-update').checked = state.settings.autoCheckUpdates;
+    el('btn-clear-cycles').hidden = state.items.length === 0;
     renderFxRows(state.settings.staticFxRates);
     openOverlay(el('settings-sheet'), { focusPanel: true });
   }
@@ -188,6 +196,14 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     }
   });
 
+  el('setting-notif-enabled').addEventListener('change', () => {
+    el('setting-notif-hour').disabled = !el('setting-notif-enabled').checked;
+  });
+
+  el('btn-clear-cycles').addEventListener('click', () => {
+    onClearCycles?.();
+  });
+
   el('settings-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const staticFxRates = {};
@@ -200,13 +216,22 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle }) {
     const baseCurrency = el('setting-currency').value.trim().toUpperCase();
     const defaultLeadDays = parseInt(el('setting-lead').value, 10);
     const operatorName = el('setting-operator').value.trim() || 'Alex Rivera';
+    const rawBudget = Number(el('setting-budget').value || 0);
+    const notificationsEnabled = el('setting-notif-enabled').checked;
+    const notificationHour = parseInt(el('setting-notif-hour').value, 10);
+    const autoCheckUpdates = el('setting-auto-update').checked;
 
     try {
       const nextBase = staticFxRates[baseCurrency] ? baseCurrency : Object.keys(staticFxRates)[0];
+      const monthlyBudgetMinor = rawBudget > 0 ? majorToMinor(rawBudget, nextBase) : 0;
       vault.updateSettings({
         baseCurrency: nextBase,
         staticFxRates,
         defaultLeadDays,
+        monthlyBudgetMinor,
+        notificationsEnabled,
+        notificationHour,
+        autoCheckUpdates,
         operatorName,
         operatorInitials: deriveInitials(operatorName)
       });
