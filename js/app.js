@@ -25,10 +25,11 @@ let lastDangerIds = new Set();
 let toastTimer = null;
 let pendingUndo = null;
 
-function showToast(message, undoFn = null) {
+function showToast(message, undoFn = null, actionLabel = 'Undo') {
   const toast = el('toast');
   el('toast-msg').textContent = message;
   pendingUndo = undoFn;
+  el('toast-undo').textContent = actionLabel;
   el('toast-undo').hidden = !undoFn;
   toast.hidden = false;
 
@@ -245,3 +246,23 @@ el('toast-close').addEventListener('click', () => {
 });
 
 switchTab('radar');
+
+// shortcut: checks GitHub Releases on launch; upgrade to native updater plugin for silent background installs
+(async function checkForUpdate() {
+  const current = document.querySelector('meta[name="cadence-version"]')?.content;
+  if (!current || !navigator.onLine) return;
+  try {
+    const res = await fetch('https://api.github.com/repos/mackenziebirlymassie-lang/cadence/releases/latest');
+    if (!res.ok) return;
+    const rel = await res.json();
+    const apk = rel.assets?.find((a) => a.name.endsWith('.apk'));
+    const remoteVer = rel.tag_name === 'latest' ? (rel.name?.match(/build-\d+/)?.[0] || rel.tag_name) : rel.tag_name;
+    if (apk && remoteVer && remoteVer !== current) {
+      showToast(`Update available (${remoteVer}).`, () => {
+        window.open(apk.browser_download_url, '_blank', 'noopener');
+      }, 'Update');
+    }
+  } catch {
+    // Offline or rate-limited; ignore silently.
+  }
+})();
