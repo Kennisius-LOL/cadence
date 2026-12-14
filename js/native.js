@@ -1,7 +1,7 @@
 import { addDays, parseIsoDate } from './recurrence.js';
 import { formatMoney } from './burn.js';
 
-const RELEASES_LATEST_URL = 'https://api.github.com/repos/mackenziebirlymassie-lang/cadence/releases/latest';
+const RELEASES_LATEST_URL = 'https://api.github.com/repos/Kennisius-LOL/cadence/releases/latest';
 
 export function extractBuildNumber(text) {
   const m = String(text || '').match(/build-(\d+)/i);
