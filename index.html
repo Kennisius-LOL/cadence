@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>CADENCE — Mobile Radar</title>
+  <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/layout.css">
 </head>
@@ -75,11 +76,17 @@
             </button>
           </div>
           <div id="profile-detail-rows"></div>
+          <div id="profile-methods" class="profile-sub-section" hidden></div>
+          <div id="profile-forecast" class="profile-sub-section" hidden></div>
         </div>
       </section>
 
       <!-- TAB: RADAR (Telemetry + Danger Zone + Safe Schedule) -->
       <section class="view-panel is-active" id="view-radar" data-view="radar" aria-label="Morning Radar">
+        <div class="nudge-bar" id="backup-nudge" role="status" hidden>
+          <span id="backup-nudge-msg">No recent vault backup.</span>
+          <button type="button" class="btn btn-secondary" data-backup-vault="true">Backup</button>
+        </div>
         <div class="telemetry-grid">
           <article class="kpi-card is-contrast" id="card-burn-kpi">
             <p class="kpi-label">Monthly Burn</p>
@@ -130,7 +137,15 @@
       <section class="section-stack" id="section-schedule" aria-label="Master Schedule">
         <div class="section-head">
           <h2 class="section-title">Master Schedule</h2>
-          <span class="pill-count mono" id="schedule-count-pill">0</span>
+          <div class="schedule-head-right">
+            <label class="sr-only" for="schedule-sort">Sort commitments</label>
+            <select id="schedule-sort" class="select schedule-sort">
+              <option value="due">Next Due</option>
+              <option value="cost_desc">Highest Cost</option>
+              <option value="name">Name A–Z</option>
+            </select>
+            <span class="pill-count mono" id="schedule-count-pill">0</span>
+          </div>
         </div>
 
         <label class="search-wrap">
@@ -146,6 +161,13 @@
           <button type="button" class="chip" data-cat-filter="license" aria-pressed="false">License</button>
           <button type="button" class="chip" data-cat-filter="maintenance" aria-pressed="false">Maintenance</button>
           <button type="button" class="chip" data-cat-filter="admin" aria-pressed="false">Admin</button>
+        </div>
+
+        <div class="chip-row" id="billing-chips" role="group" aria-label="Filter by billing type">
+          <button type="button" class="chip is-selected" data-billing-filter="all" aria-pressed="true">All Types</button>
+          <button type="button" class="chip" data-billing-filter="free_trial" aria-pressed="false">Free Trials</button>
+          <button type="button" class="chip" data-billing-filter="auto_debit" aria-pressed="false">Auto-Debit</button>
+          <button type="button" class="chip" data-billing-filter="manual_pay" aria-pressed="false">Manual Pay</button>
         </div>
 
         <div class="chip-row" id="status-chips" role="group" aria-label="Filter by status" hidden>
@@ -235,6 +257,10 @@
 
           <!-- Key Actions -->
           <section aria-label="Key Actions">
+            <div class="roll-override-row">
+              <label class="sr-only" for="detail-actual-paid">Actual paid override</label>
+              <input type="number" id="detail-actual-paid" class="input mono" inputmode="decimal" min="0" step="any" placeholder="Actual paid override (optional)">
+            </div>
             <button type="button" class="btn btn-lg btn-pill btn-contrast btn-full" id="btn-detail-roll">
               <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon></svg>
               <span id="btn-detail-roll-label">Roll Forward</span>
@@ -274,6 +300,9 @@
               <p class="kpi-sub" id="detail-status-sub">Tracked on radar</p>
             </article>
           </section>
+
+          <!-- Meta: Method, Link, Notes -->
+          <section class="detail-meta-box" id="detail-meta-box" aria-label="Notes and Links" hidden></section>
 
           <!-- Cycle Activity -->
           <section class="section-stack" aria-label="Cycle Activity">
@@ -367,13 +396,25 @@
                 Pin to last day of every month
               </label>
             </div>
-            <label class="form-field full">
+            <label class="form-field">
               <span class="form-label">Status</span>
               <select id="field-status" class="select">
                 <option value="active">Active</option>
                 <option value="paused">Paused</option>
                 <option value="archived">Archived</option>
               </select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Payment Method</span>
+              <input type="text" id="field-method" class="input" maxlength="48" placeholder="e.g. Wise, BCA">
+            </label>
+            <label class="form-field full">
+              <span class="form-label">Billing / Cancel URL</span>
+              <input type="url" id="field-url" class="input" maxlength="500" placeholder="https://&hellip;">
+            </label>
+            <label class="form-field full">
+              <span class="form-label">Notes</span>
+              <input type="text" id="field-notes" class="input" maxlength="500" placeholder="Account email, cancel steps…">
             </label>
           </div>
           <div class="sheet-foot">
@@ -455,7 +496,10 @@
             <div class="form-field full">
               <span class="form-label">Static FX Rates (e.g. IDR=1, USD=16200)</span>
               <div id="fx-rows"></div>
-              <button type="button" class="btn btn-surface btn-self-start" id="btn-add-fx">Add Currency</button>
+              <div class="fx-actions-row">
+                <button type="button" class="btn btn-surface" id="btn-add-fx">Add Currency</button>
+                <button type="button" class="btn btn-surface" id="btn-refresh-fx">Refresh FX</button>
+              </div>
             </div>
           </div>
           <div class="sheet-foot">
@@ -494,7 +538,12 @@
             <span>Restore JSON Snapshot</span>
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
           </button>
+          <button type="button" class="export-item" id="btn-import-csv">
+            <span>Import CSV Commitments</span>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </button>
           <input type="file" id="import-file-input" accept="application/json,.json" class="sr-only">
+          <input type="file" id="import-csv-input" accept="text/csv,.csv" class="sr-only">
         </div>
       </div>
     </div>

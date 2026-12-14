@@ -214,6 +214,14 @@ function validateItem(item, idx, normalizedRates) {
   if (!VALID_STATUSES.includes(item.status)) {
     throw new Error(`items[${idx}].status invalid: ${item.status}`);
   }
+  const paymentMethod = typeof item.paymentMethod === 'string'
+    ? item.paymentMethod.trim().slice(0, 48)
+    : '';
+  const url = typeof item.url === 'string' ? item.url.trim().slice(0, 500) : '';
+  if (url && !/^https?:\/\//i.test(url)) {
+    throw new Error(`items[${idx}].url must start with http:// or https://.`);
+  }
+  const notes = typeof item.notes === 'string' ? item.notes.trim().slice(0, 500) : '';
 
   return {
     id: item.id.trim(),
@@ -229,7 +237,10 @@ function validateItem(item, idx, normalizedRates) {
     currency: currencyUpper,
     billingType: item.billingType,
     leadTimeDays: item.leadTimeDays,
-    status: item.status
+    status: item.status,
+    paymentMethod,
+    url,
+    notes
   };
 }
 
@@ -473,6 +484,20 @@ export function createVault(storage = globalThis.localStorage, { onCorrupt } = {
       const parsed = validateState(raw);
       commit(parsed, null, { validate: true });
       return state;
+    },
+
+    importItems(newItems) {
+      if (!Array.isArray(newItems) || newItems.length === 0) {
+        throw new Error('No valid items to import.');
+      }
+      const existingIds = new Set(state.items.map((i) => i.id));
+      const deduped = newItems.map((item) => {
+        const id = item.id && !existingIds.has(item.id) ? item.id : generateId('cyc');
+        existingIds.add(id);
+        return { ...item, id };
+      });
+      commit({ ...state, items: [...deduped, ...state.items] }, null, { validate: true });
+      return deduped.length;
     },
 
     undo(token) {

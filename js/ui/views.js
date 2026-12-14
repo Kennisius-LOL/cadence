@@ -1,5 +1,6 @@
 import { describeRecurrence, rollForward } from '../recurrence.js';
 import {
+  computeCashflowForecast,
   computeMonthlyEquivalentMinor,
   computeProfileStats,
   computeTelemetry,
@@ -7,7 +8,8 @@ import {
   formatCountdown,
   formatFullDate,
   formatMoney,
-  formatShortDate
+  formatShortDate,
+  isBackupStale
 } from '../burn.js';
 import { getInstalledVersion } from '../native.js';
 import { getStaggerIndex } from './motion.js';
@@ -142,13 +144,24 @@ export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
         const group = CATEGORY_GROUPS[ui.activeCatFilter];
         if (group ? !group.includes(item.category) : item.category !== ui.activeCatFilter) return false;
       }
+      if (ui.activeBillingFilter && ui.activeBillingFilter !== 'all' && item.billingType !== ui.activeBillingFilter) {
+        return false;
+      }
       if (query) {
-        const hay = `${item.title} ${item.category} ${item.currency} ${item.billingType}`.toLowerCase();
+        const hay = `${item.title} ${item.category} ${item.currency} ${item.billingType} ${item.paymentMethod || ''} ${item.notes || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     })
-    .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
+    .sort((a, b) => {
+      if (ui.scheduleSort === 'name') return a.title.localeCompare(b.title);
+      if (ui.scheduleSort === 'cost_desc') {
+        const ma = a.status === 'active' ? computeMonthlyEquivalentMinor(a, state.settings) : -1;
+        const mb = b.status === 'active' ? computeMonthlyEquivalentMinor(b, state.settings) : -1;
+        return mb - ma || a.nextDueDate.localeCompare(b.nextDueDate);
+      }
+      return a.nextDueDate.localeCompare(b.nextDueDate);
+    });
 
   el('schedule-count-pill').textContent = String(filtered.length);
   const container = el('schedule-list');
@@ -156,6 +169,7 @@ export function renderSchedule(state, ui, dangerIds, { animate = true } = {}) {
   if (filtered.length === 0) {
     const hasFilter = Boolean(query)
       || ui.activeCatFilter !== 'all'
+      || (ui.activeBillingFilter && ui.activeBillingFilter !== 'all')
       || (ui.activeTab === 'schedule' && ui.activeStatusFilter !== 'all');
     container.innerHTML = hasFilter
       ? '<div class="empty-box empty-box-actions" role="status"><span>No commitments match the current filter.</span><button type="button" class="btn btn-secondary" data-reset-filters="true">Reset</button></div>'
@@ -219,7 +233,7 @@ export function renderLogs(state) {
   }).join('');
 }
 
-export function renderProfile(state, ui) {
+export function renderProfile(state, ui, todayIso) {
   const stats = computeProfileStats(state);
   const base = state.settings.baseCurrency;
 
@@ -313,6 +327,37 @@ export function renderProfile(state, ui) {
     </div>
   `;
   }).join('');
+
+  const methodsEl = el('profile-methods');
+  if (stats.byPaymentMethod.length > 0) {
+    methodsEl.hidden = false;
+    methodsEl.innerHTML = `<h4 class="profile-sub-title">By Payment Method</h4>` +
+      stats.byPaymentMethod.map((m) => `
+        <div class="method-row">
+          <span>${escapeHtml(m.method)} (${m.count})</span>
+          <span class="mono">${escapeHtml(formatMoney(m.monthlyMinor * mult, base))} ${suffix}</span>
+        </div>
+      `).join('');
+  } else {
+    methodsEl.hidden = true;
+    methodsEl.innerHTML = '';
+  }
+
+  const forecastEl = el('profile-forecast');
+  const forecast = computeCashflowForecast(state, todayIso, 12);
+  const maxMinor = Math.max(1, ...forecast.map((b) => b.totalMinor));
+  if (stats.activeCount > 0) {
+    forecastEl.hidden = false;
+    forecastEl.innerHTML = `<h4 class="profile-sub-title">12-Month Cashflow</h4><div class="forecast-bars">` +
+      forecast.map((b) => {
+        const h = b.totalMinor > 0 ? Math.max(8, Math.round((b.totalMinor / maxMinor) * 100)) : 2;
+        const tip = `${b.ym}: ${formatMoney(b.totalMinor, base)} (${b.count})`;
+        return `<div class="forecast-col" title="${escapeHtml(tip)}"><div class="forecast-bar-track"><span class="forecast-bar" style="height:${h}%"></span></div><span class="forecast-lbl mono">${escapeHtml(b.label)}</span></div>`;
+      }).join('') + `</div>`;
+  } else {
+    forecastEl.hidden = true;
+    forecastEl.innerHTML = '';
+  }
 }
 
 export function renderDetailView(state, activeDetailId, todayIso, onMissing) {
@@ -368,6 +413,21 @@ export function renderDetailView(state, activeDetailId, todayIso, onMissing) {
   statusEl.textContent = cap(item.status);
   statusEl.className = `detail-stat-val mono ${item.status === 'active' ? 'text-success' : 'text-tertiary'}`;
   el('detail-status-sub').textContent = item.status === 'active' ? 'Tracked on radar' : 'Excluded from burn';
+  el('detail-actual-paid').value = '';
+
+  const metaEl = el('detail-meta-box');
+  const metaParts = [];
+  if (item.paymentMethod) {
+    metaParts.push(`<p class="detail-meta-line"><strong>Method:</strong> ${escapeHtml(item.paymentMethod)}</p>`);
+  }
+  if (item.url) {
+    metaParts.push(`<p class="detail-meta-line"><a class="detail-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open billing / cancel link &nearr;</a></p>`);
+  }
+  if (item.notes) {
+    metaParts.push(`<p class="detail-meta-line">${escapeHtml(item.notes)}</p>`);
+  }
+  metaEl.hidden = metaParts.length === 0;
+  metaEl.innerHTML = metaParts.join('');
 
   const itemLogs = state.logs.filter((l) => l.itemId === item.id);
   el('detail-activity-count').textContent = String(itemLogs.length);
@@ -391,6 +451,14 @@ export function renderActiveView(state, ui, todayIso, onDetailMissing) {
   renderHeader(state, todayIso, telemetry.dangerItems.length);
 
   if (ui.activeTab === 'radar') {
+    const stale = state.items.length > 0 && isBackupStale(state.settings.lastBackupDate, todayIso);
+    const nudge = el('backup-nudge');
+    nudge.hidden = !stale;
+    if (stale) {
+      el('backup-nudge-msg').textContent = state.settings.lastBackupDate
+        ? `Last backup ${formatShortDate(state.settings.lastBackupDate)} (30+ days ago).`
+        : 'No vault backup yet.';
+    }
     renderTelemetry(state, telemetry);
     renderDangerZone(state, telemetry.dangerItems);
     renderSchedule(state, ui, dangerIds);
@@ -399,7 +467,7 @@ export function renderActiveView(state, ui, todayIso, onDetailMissing) {
   } else if (ui.activeTab === 'log') {
     renderLogs(state);
   } else if (ui.activeTab === 'profile') {
-    renderProfile(state, ui);
+    renderProfile(state, ui, todayIso);
   }
 
   renderDetailView(state, ui.activeDetailId, todayIso, onDetailMissing);

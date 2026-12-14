@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dateDiffDays, rollForward } from '../js/recurrence.js';
 import {
+  computeCashflowForecast,
   computeMonthlyEquivalentMinor,
   computeProfileStats,
   computeTelemetry,
   evaluateItem,
+  fetchLiveFxRates,
   formatFullDate,
   formatShortDate,
+  isBackupStale,
   majorToMinor,
   toBaseMinor
 } from '../js/burn.js';
@@ -21,7 +24,7 @@ import {
   undoLog,
   validateState
 } from '../js/store.js';
-import { buildCsvLedger, buildIcs } from '../js/export.js';
+import { buildCsvLedger, buildIcs, parseCsvItems } from '../js/export.js';
 import {
   buildDangerNotifications,
   checkForReleaseUpdate,
@@ -342,5 +345,51 @@ assert.equal(clearRes.count, initialCount);
 assert.equal(vault.getState().items.length, 0);
 assert.equal(vault.undo(clearRes.undoToken), true);
 assert.equal(vault.getState().items.length, initialCount);
+
+// 13. Item meta (paymentMethod, url, notes), cashflow forecast, backup staleness, live FX, CSV import
+assert.throws(() => validateState({
+  ...seed,
+  items: [{ ...seed.items[0], url: 'javascript:alert(1)' }]
+}), /http:\/\/ or https:\/\//);
+
+const metaState = validateState({
+  ...seed,
+  items: [{ ...seed.items[0], paymentMethod: 'Wise', url: 'https://vercel.com/billing', notes: 'Team plan' }]
+});
+assert.equal(metaState.items[0].paymentMethod, 'Wise');
+assert.equal(metaState.items[0].url, 'https://vercel.com/billing');
+assert.equal(metaState.items[0].notes, 'Team plan');
+const metaProfile = computeProfileStats(metaState);
+assert.equal(metaProfile.byPaymentMethod.length, 1);
+assert.equal(metaProfile.byPaymentMethod[0].method, 'Wise');
+
+const forecast = computeCashflowForecast(metaState, '2026-12-14', 12);
+assert.equal(forecast.length, 12);
+assert.equal(forecast[0].ym, '2026-12');
+assert.equal(forecast[0].count, 1);
+assert.equal(forecast[0].totalMinor, 20 * 16200);
+
+assert.equal(isBackupStale(null, '2026-12-14'), true);
+assert.equal(isBackupStale('2026-12-01', '2026-12-14'), false);
+assert.equal(isBackupStale('2026-11-10', '2026-12-14'), true);
+
+const fxUpdated = await fetchLiveFxRates('IDR', ['IDR', 'USD', 'EUR'], async () => ({
+  ok: true,
+  json: async () => ({ result: 'success', rates: { IDR: 1, USD: 0.0000625, EUR: 0.00005 } })
+}));
+assert.equal(fxUpdated.IDR, 1);
+assert.equal(fxUpdated.USD, 16000);
+assert.equal(fxUpdated.EUR, 20000);
+
+const csvOut = buildCsvLedger(metaState);
+const parsedCsv = parseCsvItems(csvOut, metaState.settings, '2026-12-14');
+assert.equal(parsedCsv.length, 1);
+assert.equal(parsedCsv[0].title, 'Vercel Pro Hosting');
+assert.equal(parsedCsv[0].paymentMethod, 'Wise');
+assert.equal(parsedCsv[0].url, 'https://vercel.com/billing');
+assert.equal(parsedCsv[0].notes, 'Team plan');
+const importedCount = vault.importItems(parsedCsv);
+assert.equal(importedCount, 1);
+assert.equal(vault.getState().items.length, initialCount + 1);
 
 console.log('CADENCE verify.mjs: all assertions passed.');

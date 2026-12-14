@@ -1,5 +1,5 @@
 import { getTodayIso } from './recurrence.js';
-import { computeTelemetry, formatShortDate } from './burn.js';
+import { computeTelemetry, formatShortDate, majorToMinor } from './burn.js';
 import { createVault } from './store.js';
 import { buildIcs, triggerDownload } from './export.js';
 import { checkForReleaseUpdate, getInstalledVersion, syncLocalNotifications } from './native.js';
@@ -23,7 +23,9 @@ const vault = createVault(undefined, {
 const ui = {
   activeTab: 'radar',
   activeCatFilter: 'all',
+  activeBillingFilter: 'all',
   activeStatusFilter: 'active',
+  scheduleSort: 'due',
   activeDetailId: null,
   profileAnnualMode: false
 };
@@ -141,8 +143,8 @@ function switchTab(tabName) {
   window.scrollTo(0, 0);
 }
 
-function rollCycle(id) {
-  const result = vault.completeItem(id, getTodayIso());
+function rollCycle(id, actualPaidMinor) {
+  const result = vault.completeItem(id, getTodayIso(), actualPaidMinor);
   if (!result) return;
   renderAll();
   showToast(`${result.item.title} rolled to ${formatShortDate(result.log.newDueDate)}.`, () => {
@@ -200,6 +202,13 @@ document.addEventListener('click', (e) => {
     return renderSchedule(vault.getState(), ui, lastDangerIds);
   }
 
+  const billingChip = e.target.closest('[data-billing-filter]');
+  if (billingChip) {
+    ui.activeBillingFilter = billingChip.getAttribute('data-billing-filter');
+    syncChipGroup('billing-chips', 'data-billing-filter', ui.activeBillingFilter);
+    return renderSchedule(vault.getState(), ui, lastDangerIds);
+  }
+
   const statusChip = e.target.closest('[data-status-filter]');
   if (statusChip) {
     ui.activeStatusFilter = statusChip.getAttribute('data-status-filter');
@@ -241,8 +250,10 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-reset-filters]')) {
     el('schedule-search').value = '';
     ui.activeCatFilter = 'all';
+    ui.activeBillingFilter = 'all';
     ui.activeStatusFilter = ui.activeTab === 'schedule' ? 'all' : 'active';
     syncChipGroup('category-chips', 'data-cat-filter', ui.activeCatFilter);
+    syncChipGroup('billing-chips', 'data-billing-filter', ui.activeBillingFilter);
     syncChipGroup('status-chips', 'data-status-filter', ui.activeStatusFilter);
     return renderSchedule(vault.getState(), ui, lastDangerIds);
   }
@@ -278,6 +289,10 @@ el('btn-add-cycle').addEventListener('click', () => sheets.openCycleSheet(null))
 el('btn-settings-menu').addEventListener('click', sheets.openSettingsSheet);
 el('btn-export-menu').addEventListener('click', sheets.openExportSheet);
 el('schedule-search').addEventListener('input', () => renderSchedule(vault.getState(), ui, lastDangerIds, { animate: false }));
+el('schedule-sort').addEventListener('change', (e) => {
+  ui.scheduleSort = e.target.value;
+  renderSchedule(vault.getState(), ui, lastDangerIds, { animate: false });
+});
 
 el('btn-dock-alerts').addEventListener('click', () => {
   const telemetry = computeTelemetry(vault.getState(), getTodayIso());
@@ -291,7 +306,7 @@ el('btn-dock-alerts').addEventListener('click', () => {
 
 el('btn-toggle-annual').addEventListener('click', () => {
   ui.profileAnnualMode = !ui.profileAnnualMode;
-  renderProfile(vault.getState(), ui);
+  renderProfile(vault.getState(), ui, getTodayIso());
   showToast(ui.profileAnnualMode ? 'Switched to annualized breakdown.' : 'Switched to monthly breakdown.');
 });
 
@@ -300,7 +315,17 @@ el('btn-detail-edit').addEventListener('click', () => {
   if (ui.activeDetailId) sheets.openCycleSheet(ui.activeDetailId);
 });
 el('btn-detail-roll').addEventListener('click', () => {
-  if (ui.activeDetailId) rollCycle(ui.activeDetailId);
+  if (!ui.activeDetailId) return;
+  const raw = el('detail-actual-paid').value.trim();
+  let actualPaidMinor;
+  if (raw !== '') {
+    const item = vault.getState().items.find((i) => i.id === ui.activeDetailId);
+    const num = Number(raw);
+    if (item && Number.isFinite(num) && num >= 0) {
+      actualPaidMinor = majorToMinor(num, item.currency);
+    }
+  }
+  rollCycle(ui.activeDetailId, actualPaidMinor);
 });
 el('btn-detail-pause').addEventListener('click', () => {
   if (!ui.activeDetailId) return;
@@ -346,3 +371,6 @@ if (corruptRecovery) {
   showToast('Vault data was corrupted; raw backup saved in storage.', null, 'Undo', 0);
 }
 runUpdateCheck(false);
+if ('serviceWorker' in navigator && !globalThis.Capacitor?.isNativePlatform?.()) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

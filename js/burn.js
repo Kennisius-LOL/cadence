@@ -142,6 +142,7 @@ export function computeProfileStats(state) {
   let autoDebitCount = 0;
   let trialExposureMinor = 0;
   let trialCount = 0;
+  const methodMap = new Map();
 
   for (const item of state.items) {
     if (item.status !== 'active') continue;
@@ -156,10 +157,17 @@ export function computeProfileStats(state) {
       trialCount += 1;
       trialExposureMinor += baseMinor;
     }
+    if (item.paymentMethod) {
+      const cur = methodMap.get(item.paymentMethod) || { method: item.paymentMethod, monthlyMinor: 0, count: 0 };
+      cur.monthlyMinor += monthlyEqMinor;
+      cur.count += 1;
+      methodMap.set(item.paymentMethod, cur);
+    }
   }
 
   const pct = (part) => (totalMonthlyMinor > 0 ? Math.round((part / totalMonthlyMinor) * 100) : 0);
   const autoDebitPct = activeCount > 0 ? Math.round((autoDebitCount / activeCount) * 100) : 0;
+  const byPaymentMethod = [...methodMap.values()].sort((a, b) => b.monthlyMinor - a.monthlyMinor);
 
   return {
     totalMonthlyMinor,
@@ -172,8 +180,75 @@ export function computeProfileStats(state) {
     licenseBillMonthlyMinor: byCategory.license + byCategory.bill,
     licenseBillPct: pct(byCategory.license + byCategory.bill),
     opsMonthlyMinor: byCategory.maintenance + byCategory.admin,
-    opsPct: pct(byCategory.maintenance + byCategory.admin)
+    opsPct: pct(byCategory.maintenance + byCategory.admin),
+    byPaymentMethod
   };
+}
+
+export function computeCashflowForecast(state, todayIso, months = 12) {
+  const { year: startYear, month: startMonth } = parseIsoDate(todayIso);
+  const buckets = [];
+  const bucketByYm = new Map();
+  for (let i = 0; i < months; i++) {
+    const totalM = (startMonth - 1) + i;
+    const y = startYear + Math.floor(totalM / 12);
+    const m = (totalM % 12) + 1;
+    const ym = `${y}-${m < 10 ? '0' + m : m}`;
+    const bucket = { ym, label: MONTH_NAMES[m - 1], totalMinor: 0, count: 0 };
+    buckets.push(bucket);
+    bucketByYm.set(ym, bucket);
+  }
+  const endYm = buckets[buckets.length - 1].ym;
+  const endParts = endYm.split('-').map(Number);
+  const horizonEnd = formatIsoDate(endParts[0], endParts[1], daysInMonth(endParts[0], endParts[1]));
+  const startMonthIso = formatIsoDate(startYear, startMonth, 1);
+
+  for (const item of state.items) {
+    if (item.status !== 'active') continue;
+    const { baseMinor } = evaluateItem(item, state.settings);
+    let cursor = item.nextDueDate;
+    let guard = 0;
+    while (cursor <= horizonEnd && guard < 400) {
+      guard += 1;
+      if (cursor >= startMonthIso) {
+        const b = bucketByYm.get(cursor.slice(0, 7));
+        if (b) {
+          b.totalMinor += baseMinor;
+          b.count += 1;
+        }
+      }
+      const next = rollForward(cursor, item.recurrence);
+      if (next <= cursor) break;
+      cursor = next;
+    }
+  }
+  return buckets;
+}
+
+export function isBackupStale(lastBackupDate, todayIso, thresholdDays = 30) {
+  if (!lastBackupDate) return true;
+  return dateDiffDays(lastBackupDate, todayIso) >= thresholdDays;
+}
+
+export async function fetchLiveFxRates(baseCurrency, currencies, fetchImpl = globalThis.fetch) {
+  const base = String(baseCurrency || 'IDR').toUpperCase();
+  const res = await fetchImpl(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.result !== 'success' || !data.rates) {
+    throw new Error('Unexpected FX API response.');
+  }
+  const updated = {};
+  for (const rawCode of currencies) {
+    const code = String(rawCode).trim().toUpperCase();
+    if (!code) continue;
+    if (code === base) {
+      updated[code] = 1;
+    } else if (Number.isFinite(data.rates[code]) && data.rates[code] > 0) {
+      updated[code] = Number((1 / data.rates[code]).toPrecision(6));
+    }
+  }
+  return updated;
 }
 
 export function formatMoney(minorInt, currency) {

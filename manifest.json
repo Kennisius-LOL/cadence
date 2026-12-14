@@ -1,0 +1,9 @@
+{
+  "name": "CADENCE — Mobile Radar",
+  "short_name": "Cadence",
+  "description": "Local-first radar for recurring subscriptions, bills, licenses, maintenance cycles, and free-trial cutoffs.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0b0d",
+  "theme_color": "#0b0b0d"
+}

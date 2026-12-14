@@ -1,7 +1,7 @@
 import { getTodayIso } from '../recurrence.js';
-import { majorToMinor, minorToMajor } from '../burn.js';
+import { fetchLiveFxRates, majorToMinor, minorToMajor } from '../burn.js';
 import { deriveInitials } from '../store.js';
-import { buildCsvLedger, buildIcs, buildJsonSnapshot, triggerDownload } from '../export.js';
+import { buildCsvLedger, buildIcs, buildJsonSnapshot, parseCsvItems, triggerDownload } from '../export.js';
 import { el, escapeHtml } from './views.js';
 import { closeOverlay, openOverlay } from './motion.js';
 
@@ -52,6 +52,9 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle, onClearC
     populateCurrencySelect(state, el('field-currency'), currency);
     el('field-cost').value = item ? minorToMajor(item.costMinor, item.currency) : 0;
     el('field-status').value = item ? item.status : 'active';
+    el('field-method').value = item ? (item.paymentMethod || '') : '';
+    el('field-url').value = item ? (item.url || '') : '';
+    el('field-notes').value = item ? (item.notes || '') : '';
 
     syncAnchorVisibility();
     openOverlay(el('cycle-sheet'), { focusPanel: true });
@@ -145,7 +148,10 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle, onClearC
         currency,
         billingType: el('field-billing').value,
         leadTimeDays: parseInt(el('field-lead').value, 10),
-        status: el('field-status').value
+        status: el('field-status').value,
+        paymentMethod: el('field-method').value.trim(),
+        url: el('field-url').value.trim(),
+        notes: el('field-notes').value.trim()
       });
       onMutate();
       closeOverlay(el('cycle-sheet'));
@@ -169,6 +175,30 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle, onClearC
       <button type="button" class="btn btn-danger fx-remove" aria-label="Remove currency">&times;</button>
     `;
     el('fx-rows').appendChild(row);
+  });
+
+  el('btn-refresh-fx').addEventListener('click', async () => {
+    if (!navigator.onLine) {
+      showToast('Offline — cannot refresh FX rates.');
+      return;
+    }
+    const base = el('setting-currency').value.trim().toUpperCase();
+    const rows = [...el('fx-rows').querySelectorAll('.fx-row')];
+    const codes = rows.map((r) => r.querySelector('.fx-code').value.trim().toUpperCase()).filter(Boolean);
+    const btn = el('btn-refresh-fx');
+    btn.disabled = true;
+    try {
+      const updated = await fetchLiveFxRates(base, codes);
+      for (const row of rows) {
+        const code = row.querySelector('.fx-code').value.trim().toUpperCase();
+        if (updated[code] !== undefined) row.querySelector('.fx-rate').value = updated[code];
+      }
+      showToast(`Refreshed ${Object.keys(updated).length} FX rates against ${base}.`);
+    } catch (err) {
+      showToast(`FX refresh failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   function syncSettingsCurrencyOptions() {
@@ -283,6 +313,25 @@ export function initSheets({ vault, onMutate, showToast, onDeleteCycle, onClearC
       showToast(`Restored ${parsed.items.length} cycles and ${parsed.logs.length} logs.`);
     } catch (err) {
       showToast(`Import rejected: ${err.message}`);
+    }
+  });
+
+  el('btn-import-csv').addEventListener('click', () => {
+    closeOverlay(el('export-sheet'));
+    el('import-csv-input').value = '';
+    el('import-csv-input').click();
+  });
+
+  el('import-csv-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const items = parseCsvItems(await file.text(), vault.getState().settings, getTodayIso());
+      const count = vault.importItems(items);
+      onMutate();
+      showToast(`Imported ${count} cycle${count === 1 ? '' : 's'} from CSV.`);
+    } catch (err) {
+      showToast(`CSV import failed: ${err.message}`);
     }
   });
 

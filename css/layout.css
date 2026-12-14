@@ -1481,3 +1481,121 @@ h1.brand-title {
     transform: none !important;
   }
 }
+
+/* New additions: Nudge, Sort, Meta, Methods & 12-Month Forecast */
+.nudge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.schedule-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedule-sort {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+}
+
+.roll-override-row {
+  margin-bottom: 8px;
+}
+
+.detail-meta-box {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-meta-line {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+  overflow-wrap: break-word;
+}
+
+.detail-link {
+  color: var(--primary-container);
+  text-decoration: underline;
+  font-weight: 500;
+}
+
+.fx-actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.profile-sub-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.profile-sub-title {
+  margin: 0 0 10px;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.method-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  font-size: var(--text-sm);
+  color: var(--contrast-card);
+}
+
+.forecast-bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+}
+
+.forecast-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.forecast-bar-track {
+  width: 100%;
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.forecast-bar {
+  width: 70%;
+  border-radius: 3px 3px 0 0;
+  background: var(--contrast-card);
+  opacity: 0.85;
+}
+
+.forecast-lbl {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.78);
+}
